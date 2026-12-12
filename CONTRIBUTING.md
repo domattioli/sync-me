@@ -19,3 +19,13 @@ Open an issue first for any change in behavior: a new mode, a new trigger, a cha
 ## Code style
 
 Bash and Python standard library only. Match the style of the file you edit.
+
+## Releases
+
+Releases are tag pushes (`.github/workflows/release.yml`). Do not tag or publish without the maintainer.
+
+After the first Zenodo archive, set `CONCEPT_DOI` in `tests/test_release_metadata.py` and add the DOI to `CITATION.cff` and the README.
+
+## Fixtures
+
+Never put a real or realistic secret in a fixture. Build fake tokens at runtime, as `tests/smoke.sh` does.
