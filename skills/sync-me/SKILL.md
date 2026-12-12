@@ -1,9 +1,9 @@
 ---
 name: sync-me
-version: "3.2.0"
+version: "3.2.1"
 benchmark: operator_round_trips_to_success
 argument-hint: "What lost you, should I catch you up, walk you through a task, or help you decide?"
-description: Interactive, grill-style teaching session for a person working with a coding agent, in four modes. UNSTICK (legacy alias "explain") finds the one point that lost the user, maps the likely uncertainty branches, explains one part per turn and checks recall per branch. CATCH-UP rebuilds the context of a long session the user missed (handoffs, git, PRs, notes, transcript), shows a 3-line card (goal, state, next decision), then teaches it top-down. WALK guides the user through a task only they can do (dashboard clicks, DNS, credential-bound or physical steps), one verified step at a time with pre-filled success and failure options. DECIDE pulls the decisions waiting on the user out of what the agent already said, asks the root decision first, then asks each one through AskUserQuestion with a recommendation and what each option leads to and costs; an optional Stop hook, off by default, forces it. Reads prior notes first and writes a dated note per session. Triggers "sync me", "teach me", "explain X", "wait", "lost me", "why did you", "catch me up", "I'm lost, start over", "coming in cold", "walk me through", "what do you need from me", "what do I need to decide", "help me decide", "what are you asking", "your calls", and the legacy names "teach-me" and "machine-teaching".
+description: 'Interactive, grill-style teaching session, four modes. UNSTICK (alias "explain"): explains the point that lost you. CATCH-UP: rebuilds a missed session, then teaches it. WALK: guides a task only you can do, one verified step at a time. DECIDE: asks pending decisions via AskUserQuestion (Stop hook off by default). Triggers "sync me", "teach me", "lost me", "catch me up", "walk me through", "help me decide", legacy "teach-me", "machine-teaching".'
 ---
 
 # sync-me
@@ -178,6 +178,7 @@ Runbook schema: `{"title": str, "steps": [{"id": int, "title": str, "instruction
 
 ## Version history
 
+- **v3.2.1** (2026-12-12): frontmatter description trimmed from 211 to about 60 words; mode names, core triggers and legacy aliases kept.
 - **v3.2.0** (2026-11-12): decide mode added as the fourth mode, with an optional Stop hook (off by default) that runs it when a reply leaves decisions in prose.
 - **v3.1.0** (2026-10-28): operator rule: always interactive, questions only through `AskUserQuestion`, never prose.
 - **v3.0.0** (2026-10-18): renamed teach-me to sync-me and moved to a standalone repo. Self-contained: inline writing rules replace external writing skills. Notes location is asked once per repo and stored in `.sync-me/config` (local `.sync-me/` by default, or a central path). Legacy triggers kept.
