@@ -62,7 +62,9 @@ class SkillFileTests(unittest.TestCase):
         self.text = read(SKILL / "SKILL.md")
 
     def test_frontmatter_is_valid(self):
-        self.assertTrue(self.text.startswith("---\n"))
+        self.assertRegex(self.text, r"\A---\n(?:(?:[\w-]+:(?=\s)|[ #]|- ).*\n|\n)+---\n")
+        for field in re.findall(r"(?m)^([\w-]+): *['\"]", self.text.partition("\n---\n")[0]):
+            frontmatter(field)  # raises on a lost quote
         self.assertEqual(frontmatter("name"), SKILL.name)
         # The Agent Skills specification allows 1024 characters. Claude Code cuts the text at 1536.
         self.assertTrue(0 < len(frontmatter("description")) <= 1024, len(frontmatter("description")))
