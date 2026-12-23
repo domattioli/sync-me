@@ -181,6 +181,12 @@ class SmokeLayoutTests(unittest.TestCase):
         for line in expected:
             self.assertIn(line, output)
 
+    def test_readme_states_the_real_check_count(self):
+        output = self.smoke(SKILL)[1]
+        real = len(re.findall(r"(?m)^\[(?:PASS|FAIL|SKIP)\] ", output))
+        stated = re.findall(r"\bruns (\d+) (?:\w+ )?checks\b", read("README.md"))
+        self.assertEqual({int(n) for n in stated} or {real}, {real}, "README.md states another smoke check count")
+
     def test_manual_copy_passes(self):
         skill = self.root / ".claude" / "skills" / "sync-me"
         shutil.copytree(SKILL, skill)
