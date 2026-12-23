@@ -129,19 +129,20 @@ rm -rf "$HSB"
 unset SYNC_ME_REPO SYNC_ME_CONFIG
 
 # --- plugin wiring ---
-# A repo checkout or release archive keeps the plugin in plugins/sync-me; an
-# installed plugin is its own root. Both must wire the hook. Only a manual copy
-# of skills/sync-me has no plugin, so only there is the check skipped.
+# A repo checkout or release archive keeps the plugin in plugins/sync-me. An
+# installed plugin is its own root, in a folder named sync-me (or a version
+# folder inside it) somewhere under plugins/. Both must wire the hook. A copy of
+# skills/sync-me alone has no plugin around it, so there the check is skipped.
 TREE="$(cd -P "${HERE}/../../.." && pwd)"
 if [[ -d "$TREE/plugins/sync-me" ]] || grep -qs '^title: sync-me$' "$TREE/CITATION.cff"; then
     PLUGIN_ROOT="$TREE/plugins/sync-me"
-elif [[ "$TREE" == */plugins/cache/*/sync-me/* ]] || grep -qs 'sync-me' "$TREE/hooks/hooks.json"; then
+elif [[ "$TREE" =~ /plugins/(.+/)?sync-me[^/]*(/[^/.][^/]*)?$ ]] || grep -qs 'sync-me' "$TREE/hooks/hooks.json"; then
     PLUGIN_ROOT="$TREE"
 else
     PLUGIN_ROOT=""
 fi
 if [[ -z "$PLUGIN_ROOT" ]]; then
-    skip "plugin hooks.json points at the hook script (manual copy: no plugin here)"
+    skip "plugin hooks.json points at the hook script (no plugin found around this copy)"
 else
     cmd="$(jq -r '.hooks.Stop[0].hooks[0] | select(.type == "command") | .command' "$PLUGIN_ROOT/hooks/hooks.json" 2>/dev/null)"
     path="${cmd#bash \"\$\{CLAUDE_PLUGIN_ROOT\}/}"; path="${path%\"}"
