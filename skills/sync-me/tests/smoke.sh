@@ -73,6 +73,98 @@ check "--hook and --set keep each other's line" 0 "$?"
 
 "$NOTES" --hook maybe > /dev/null 2>&1
 check "--hook refuses a value other than on or off" 2 "$?"
+
+# Hand-edited config lines.
+CFG="$SANDBOX/myrepo/.sync-me/config"
+printf 'notes_root=local\r\n' > "$CFG"; out="$("$NOTES" 2>/dev/null)"
+printf 'notes_root=%s/my notes \t\r\n' "$SANDBOX" > "$CFG"; root="$("$NOTES" --root 2>/dev/null)"
+[[ "$out" == "$SANDBOX/myrepo/.sync-me" && "$root" == "$SANDBOX/my notes" ]]
+check "trailing CR or whitespace in notes_root is ignored" 0 "$?"
+
+bad=0
+for v in relative/path \~/notes Local; do
+    echo "notes_root=$v" > "$CFG"
+    out="$("$NOTES" 2>/dev/null)"; rc=$?
+    [[ "$rc" -eq 2 && -z "$out" ]] || bad=1
+done
+check "notes_root that is neither local nor absolute is refused on read" 0 "$bad"
+
+echo "notes_root=$SANDBOX/central/" > "$CFG"
+[[ "$("$NOTES" 2>/dev/null)" == "$SANDBOX/central/myrepo" ]]
+check "trailing slash in the central path is not doubled" 0 "$?"
+
+echo "notes_root=$SANDBOX/userwide" > "$SANDBOX/user-config"
+[[ "$("$NOTES" --root 2>/dev/null)" == "$SANDBOX/central/" ]]
+check "repo config wins over the user-level config" 0 "$?"
+
+"$NOTES" --root extra > /dev/null 2>&1
+check "--root refuses extra arguments" 2 "$?"
+
+"$NOTES" --set "$SANDBOX/central"$'\n'"decide_hook=on" > /dev/null 2>&1
+check "--set refuses a path with a line break" 2 "$?"
+
+bad=0
+for v in "$SANDBOX/central " "$SANDBOX/central"$'\r'; do
+    "$NOTES" --set "$v" > /dev/null 2>&1; [[ "$?" -eq 2 ]] || bad=1
+done
+check "--set refuses a path that ends in whitespace, which reading strips" 0 "$bad"
+
+# Writes that go wrong must not cost the user the other config lines.
+printf '# mine\nnotes_root=/old\ndecide_hook=on\n' > "$CFG"; before="$(cat "$CFG")"
+{ (ulimit -f 0; "$NOTES" --set local); } > /dev/null 2>&1; rc=$?
+[[ "$rc" -ne 0 && "$(cat "$CFG")" == "$before" && "$(ls -A "$SANDBOX/myrepo/.sync-me")" == "config" ]]
+check "failed write leaves the config as it was" 0 "$?"
+
+# A grep that fails stands in for an unreadable file, which root can always read.
+mkdir "$SANDBOX/bin"; printf '#!/bin/sh\nexit 2\n' > "$SANDBOX/bin/grep"; chmod +x "$SANDBOX/bin/grep"
+printf '# mine\nnotes_root=/old\ndecide_hook=on\n' > "$CFG"
+PATH="$SANDBOX/bin:$PATH" "$NOTES" --set local > /dev/null 2>&1; rc=$?
+[[ "$rc" -ne 0 && "$(cat "$CFG")" == "$before" ]]
+check "config that cannot be read is not overwritten" 0 "$?"
+
+printf '# caf\351\nnotes_root=/old\n' > "$CFG"
+LC_ALL=C.UTF-8 "$NOTES" --set local > /dev/null 2>&1
+printf '# caf\351\nnotes_root=local\n' | cmp -s - "$CFG"
+check "--set keeps lines that are not valid UTF-8" 0 "$?"
+
+echo "decide_hook=on" > "$SANDBOX/linked"; chmod 600 "$SANDBOX/linked"
+rm -f "$CFG"; ln -s "$SANDBOX/linked" "$CFG"
+"$NOTES" --set local > /dev/null 2>&1
+[[ -L "$CFG" && "$(cat "$SANDBOX/linked")" == $'decide_hook=on\nnotes_root=local' ]]
+check "--set writes through a symlinked config" 0 "$?"
+
+rm -f "$CFG"; echo "decide_hook=on" > "$CFG"; chmod 600 "$CFG"
+"$NOTES" --set local > /dev/null 2>&1
+[[ "$(ls -l "$CFG")" == -rw-------* ]]; check "--set keeps the config file mode" 0 "$?"
+
+"$NOTES" --hook off --user > /dev/null 2>&1
+[[ "$(cat "$SANDBOX/user-config")" == "notes_root=$SANDBOX/userwide"$'\n'"decide_hook=off" ]] \
+    && grep -qx 'decide_hook=on' "$CFG"
+check "--hook --user writes the user-level config only" 0 "$?"
+
+# How the repo and the user config are found.
+echo "notes_root=$SANDBOX/central" > "$CFG"
+out="$(cd "$SANDBOX/myrepo" && SYNC_ME_REPO=. "$NOTES" 2>/dev/null)"
+[[ "$out" == "$SANDBOX/central/myrepo" ]]; check "relative SYNC_ME_REPO keeps the repo name" 0 "$?"
+
+out="$(env -u HOME -u XDG_CONFIG_HOME -u SYNC_ME_CONFIG "$NOTES" 2>/dev/null)"
+[[ "$out" == "$SANDBOX/central/myrepo" ]]; check "repo config is read when HOME is unset" 0 "$?"
+
+# The stub records the call and fails, so a broken guard cannot write in /.config.
+mkdir "$SANDBOX/stub"; printf '#!/bin/sh\n: > "$0.called"\nexit 1\n' > "$SANDBOX/stub/mkdir"; chmod +x "$SANDBOX/stub/mkdir"
+bad=0
+env -u HOME -u XDG_CONFIG_HOME -u SYNC_ME_CONFIG PATH="$SANDBOX/stub:$PATH" \
+    "$NOTES" --hook on --user > /dev/null 2>&1 && bad=1
+env -u XDG_CONFIG_HOME -u SYNC_ME_CONFIG HOME="" PATH="$SANDBOX/stub:$PATH" \
+    "$NOTES" --hook on --user > /dev/null 2>&1 && bad=1
+[[ "$bad" -eq 0 && ! -e "$SANDBOX/stub/mkdir.called" ]]
+check "--hook --user stops when HOME is unset or empty" 0 "$?"
+
+out="$(unset SYNC_ME_REPO GIT_DIR GIT_WORK_TREE
+    git init -q "$SANDBOX/git repo" && mkdir "$SANDBOX/git repo/sub" && cd "$SANDBOX/git repo/sub" \
+        && "$NOTES" --set local > /dev/null 2>&1 && "$NOTES" 2>/dev/null)"
+[[ "$out" == "$(cd "$SANDBOX/git repo" && pwd -P)/.sync-me" ]]
+check "run from a subdirectory resolves to the git repo root" 0 "$?"
 rm -rf "$SANDBOX"
 unset SYNC_ME_REPO SYNC_ME_CONFIG
 
