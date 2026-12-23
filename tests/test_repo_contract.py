@@ -208,6 +208,11 @@ class SmokeLayoutTests(unittest.TestCase):
     def test_repo_passes(self):
         self.assert_smoke("repo", 0, "PASS")
 
+    def test_readme_states_the_real_check_count(self):
+        real = len(re.findall(r"(?m)^\[(?:PASS|FAIL|SKIP)\] ", self.results["repo"][1]))
+        stated = re.findall(r"\bruns (\d+) (?:\w+ )?checks\b", read("README.md"))
+        self.assertEqual({int(n) for n in stated} or {real}, {real}, "README.md states another smoke check count")
+
     def test_manual_copy_skips_only_the_wiring(self):
         self.assert_smoke("manual copy", 0, "SKIP")
 
