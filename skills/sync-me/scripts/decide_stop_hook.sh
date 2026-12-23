@@ -91,7 +91,7 @@ main() {
 
     # Drop what the agent quotes rather than says: fenced code, block quotes,
     # inline code and short double-quoted spans. Then match line by line.
-    printf '%s' "$text" | jq -R -s -e --arg label "$LABEL_RE" --arg phrase "$PHRASE_RE" --arg qitem "$QITEM_RE" '
+    printf '%s' "$text" | jq -R -s -e --arg lead "$LABEL_RE" --arg phrase "$PHRASE_RE" --arg qitem "$QITEM_RE" '
         split("\n")
         | reduce .[] as $l ({fence: false, out: []};
             if ($l | test("^\\s*(```|~~~)")) then .fence = (.fence | not)
@@ -99,7 +99,7 @@ main() {
             else .out += [$l | gsub("`[^`]*`"; "") | gsub("\"[^\"]{0,120}\""; "") | gsub("“[^”]{0,120}”"; "")]
             end)
         | .out
-        | (map(select(test($label; "i") or test($phrase; "i"))) | length > 0)
+        | (map(select(test($lead; "i") or test($phrase; "i"))) | length > 0)
           or (map(select(test($qitem; "i"))) | length >= 2)
     ' > /dev/null 2>&1 || return 0
 

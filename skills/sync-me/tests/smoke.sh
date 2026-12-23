@@ -112,6 +112,9 @@ hook_silent "$HSB/decisions.jsonl" true; check "hook silent when stop_hook_activ
 hook_silent "$HSB/missing.jsonl"; check "hook silent on a missing transcript" 0 "$?"
 SYNC_ME_DECIDE_HOOK=off hook_silent "$HSB/decisions.jsonl"; check "hook silent when SYNC_ME_DECIDE_HOOK=off" 0 "$?"
 AGENTS_INC_WORKER=1 hook_silent "$HSB/decisions.jsonl"; check "hook silent when AGENTS_INC_WORKER is set" 0 "$?"
+# jq 1.5 and 1.6 reject a keyword as a variable name, which silences the hook.
+grep -qE -- '--arg(json)? (and|as|catch|def|elif|else|end|foreach|if|import|include|label|or|reduce|then|try) ' "$HOOK"
+check "hook passes jq no variable named like a keyword" 1 "$?"
 mkdir -p "$HSB/repo/.sync-me" && echo "decide_hook=off" > "$HSB/repo/.sync-me/config"
 hook_silent "$HSB/decisions.jsonl"; check "repo config decide_hook=off overrides the user config" 0 "$?"
 rm -rf "$HSB"
