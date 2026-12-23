@@ -72,8 +72,8 @@ case "${1:-}" in
         if [[ "$val" != "local" && "$val" != /* ]]; then
             echo "ERROR: central path must be absolute: $val" >&2; exit 2
         fi
-        if [[ "$val" == *$'\n'* ]]; then
-            echo "ERROR: central path must be one line" >&2; exit 2
+        if [[ "$val" == *$'\n'* || "$val" == *[[:space:]] ]]; then
+            echo "ERROR: central path must be one line with no whitespace at the end" >&2; exit 2
         fi
         set_key notes_root "$val" "$LOCAL_CFG"
         echo "saved: $LOCAL_CFG"
@@ -83,7 +83,8 @@ case "${1:-}" in
             || { echo "usage: --hook on|off [--user]" >&2; exit 2; }
         target="$LOCAL_CFG"
         if [[ $# -eq 3 ]]; then
-            : "${SYNC_ME_CONFIG:-${XDG_CONFIG_HOME:-$HOME}}"    # HOME unset: stop, never write in /.config
+            # Without HOME this would write in /.config: stop.
+            : "${SYNC_ME_CONFIG:-${XDG_CONFIG_HOME:-${HOME:?is not set}}}"
             target="$USER_CFG"
         fi
         set_key decide_hook "$2" "$target"

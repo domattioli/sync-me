@@ -103,6 +103,12 @@ check "--root refuses extra arguments" 2 "$?"
 "$NOTES" --set "$SANDBOX/central"$'\n'"decide_hook=on" > /dev/null 2>&1
 check "--set refuses a path with a line break" 2 "$?"
 
+bad=0
+for v in "$SANDBOX/central " "$SANDBOX/central"$'\r'; do
+    "$NOTES" --set "$v" > /dev/null 2>&1; [[ "$?" -eq 2 ]] || bad=1
+done
+check "--set refuses a path that ends in whitespace, which reading strips" 0 "$bad"
+
 # Writes that go wrong must not cost the user the other config lines.
 printf '# mine\nnotes_root=/old\ndecide_hook=on\n' > "$CFG"; before="$(cat "$CFG")"
 { (ulimit -f 0; "$NOTES" --set local); } > /dev/null 2>&1; rc=$?
@@ -143,6 +149,16 @@ out="$(cd "$SANDBOX/myrepo" && SYNC_ME_REPO=. "$NOTES" 2>/dev/null)"
 
 out="$(env -u HOME -u XDG_CONFIG_HOME -u SYNC_ME_CONFIG "$NOTES" 2>/dev/null)"
 [[ "$out" == "$SANDBOX/central/myrepo" ]]; check "repo config is read when HOME is unset" 0 "$?"
+
+# The stub records the call and fails, so a broken guard cannot write in /.config.
+mkdir "$SANDBOX/stub"; printf '#!/bin/sh\n: > "$0.called"\nexit 1\n' > "$SANDBOX/stub/mkdir"; chmod +x "$SANDBOX/stub/mkdir"
+bad=0
+env -u HOME -u XDG_CONFIG_HOME -u SYNC_ME_CONFIG PATH="$SANDBOX/stub:$PATH" \
+    "$NOTES" --hook on --user > /dev/null 2>&1 && bad=1
+env -u XDG_CONFIG_HOME -u SYNC_ME_CONFIG HOME="" PATH="$SANDBOX/stub:$PATH" \
+    "$NOTES" --hook on --user > /dev/null 2>&1 && bad=1
+[[ "$bad" -eq 0 && ! -e "$SANDBOX/stub/mkdir.called" ]]
+check "--hook --user stops when HOME is unset or empty" 0 "$?"
 
 out="$(unset SYNC_ME_REPO GIT_DIR GIT_WORK_TREE
     git init -q "$SANDBOX/git repo" && mkdir "$SANDBOX/git repo/sub" && cd "$SANDBOX/git repo/sub" \
