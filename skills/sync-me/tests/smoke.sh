@@ -67,6 +67,13 @@ for prefix in "sk-ant-""admin01-" "sk-ant-""oat01-" "sk-""proj-a_b-" "sk-""svcac
     lint_case "secret shape ${prefix}" 3 '.steps[0].instruction = "Use " + $v' "${prefix}${RUN40}"
 done
 lint_case "resource id disk-<40 characters> is not a secret" 0 '.steps[0].instruction = "Open " + $v' "disk-${RUN40}"
+lint_case "resource id desk-admin-<40 characters> is not a secret" 0 '.steps[0].instruction = "Open " + $v' "desk-""admin-${RUN40}"
+lint_case "branch name task-ant-build42-... is not a secret" 0 '.steps[0].instruction = "Open " + $v' "task-""ant-build42-some-long-branch-name"
+for prefix in "sk-" "sk-""proj-" "sk-ant-""admin01-"; do
+    lint_case "secret shape ${prefix} glued to a word" 3 '.steps[0].instruction = "key" + $v' "${prefix}${RUN40}"
+    lint_case "secret shape ${prefix} after a literal backslash-n" 3 '.steps[0].instruction = "KEY=\\n" + $v' "${prefix}${RUN40}"
+done
+lint_case "Anthropic API key glued to a vowel" 3 '.steps[0].instruction = "value" + $v'
 
 lint_case "missing runbook title" 1 'del(.title)'
 lint_case "id is not an integer" 1 '.steps[0].id = 1.5'
@@ -90,6 +97,16 @@ check "two JSON documents in one file" 2 "$?"
 cp "$VALID" "$LINT_DIR/-runbook.json"
 (cd "$LINT_DIR" && "$SCRIPT" -runbook.json) > /dev/null 2>&1
 check "file name with a leading dash" 0 "$?"
+
+# Stubs that break the scan only: jq fails on --stream, grep always fails.
+mkdir "$LINT_DIR/jq-stub" "$LINT_DIR/grep-stub"
+printf '#!/usr/bin/env bash\n[[ " $* " == *" --stream "* ]] && exit 5\nexec "%s" "$@"\n' "$(command -v jq)" > "$LINT_DIR/jq-stub/jq"
+printf '#!/usr/bin/env bash\nexit 2\n' > "$LINT_DIR/grep-stub/grep"
+chmod +x "$LINT_DIR/jq-stub/jq" "$LINT_DIR/grep-stub/grep"
+for tool in jq grep; do
+    PATH="$LINT_DIR/${tool}-stub:$PATH" "$SCRIPT" "$VALID" > /dev/null 2>&1
+    check "secret scan that fails in ${tool} is not reported as valid" 2 "$?"
+done
 rm -rf "$LINT_DIR"
 
 # --- notes location config ---

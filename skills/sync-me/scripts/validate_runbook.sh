@@ -154,17 +154,26 @@ done
 
 SECRET_ERRORS=0
 
+# A scan that did not run must not pass as "no secret found"
+scan_failed() {
+    echo "ERROR: Secret scan failed: $RUNBOOK" >&2
+    exit 2
+}
+
 # Concatenate every string in the file, because the agent reads all of it. --stream also
 # yields object keys and the values of repeated keys, and works when the schema is broken.
-TEXT_BLOB=$(jq -r --stream '.. | strings' "$RUNBOOK" | tr '\n' ' ')
+TEXT_BLOB=$(jq -r --stream '.. | strings' "$RUNBOOK" | tr '\n' ' ') || scan_failed
 
 # Secret patterns (case-sensitive where applicable)
 declare -a SECRET_PATTERNS=(
-    # Anthropic API key (api03), admin key (admin01) or OAuth token (oat01)
-    'sk-ant-[a-z]+[0-9]{2}-[A-Za-z0-9_-]{20,}'
-    # OpenAI-style API key; no letter before "sk-", so "disk-<32 hex>" is not a match
-    '(^|[^a-z])sk-[A-Za-z0-9]{32,}'
-    '(^|[^a-z])sk-(proj|svcacct|admin)-[A-Za-z0-9_-]{32,}'
+    # [^aeiou] below: "disk-", "task-", "desk-" and "kiosk-" have a vowel before "sk-", so
+    # resource names do not match. Other letters do, to catch a key glued to a word or "\n".
+    # Anthropic API key, then admin key (admin01) or OAuth token (oat01)
+    'sk-ant-api[0-9]{2}-[A-Za-z0-9_-]{20,}'
+    '(^|[^aeiou])sk-ant-[a-z]+[0-9]{2}-[A-Za-z0-9_-]{20,}'
+    # OpenAI-style API key
+    '(^|[^aeiou])sk-[A-Za-z0-9]{32,}'
+    '(^|[^aeiou])sk-(proj|svcacct|admin)-[A-Za-z0-9_-]{32,}'
     # GitHub PAT (classic, fine-grained)
     'ghp_[A-Za-z0-9]{30,}'
     'github_pat_[A-Za-z0-9_]{30,}'
@@ -175,9 +184,12 @@ declare -a SECRET_PATTERNS=(
 declare -a MATCHED_PATTERNS=()
 
 for pattern in "${SECRET_PATTERNS[@]}"; do
-    if grep -qE "$pattern" <<< "$TEXT_BLOB"; then
-        MATCHED_PATTERNS+=("$pattern")
-    fi
+    grep -qE "$pattern" <<< "$TEXT_BLOB"
+    case $? in
+        0) MATCHED_PATTERNS+=("$pattern") ;;
+        1) ;;
+        *) scan_failed ;;
+    esac
 done
 
 if [[ ${#MATCHED_PATTERNS[@]} -gt 0 ]]; then
