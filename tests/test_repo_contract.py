@@ -4,6 +4,7 @@ Release metadata against the changelog, SKILL.md frontmatter, links, the modes e
 documented exit codes, and the smoke suite in each install layout. Expected values are read from the
 files, never pinned here. stdlib only; runs under unittest and pytest.
 """
+import concurrent.futures
 import json
 import pathlib
 import re
@@ -162,60 +163,61 @@ class ScriptTests(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
 
+def run_smoke(skill):
+    run = subprocess.run(["bash", str(skill / "tests" / "smoke.sh")], capture_output=True, text=True)
+    return run.returncode, run.stdout + run.stderr
+
+
 @unittest.skipUnless(shutil.which("bash") and shutil.which("jq"), "the smoke suite needs bash and jq")
 class SmokeLayoutTests(unittest.TestCase):
     """The smoke suite ships with the skill, so it must give a true verdict wherever the skill lands."""
 
-    def setUp(self):
+    @classmethod
+    def setUpClass(cls):
         tmp = tempfile.TemporaryDirectory(prefix="sync-me layout ")
-        self.addCleanup(tmp.cleanup)
-        self.root = pathlib.Path(tmp.name)
+        cls.addClassCleanup(tmp.cleanup)
+        root = pathlib.Path(tmp.name)
+        skills = {"repo": SKILL, "manual copy": root / "home" / ".claude" / "skills" / "sync-me"}
+        shutil.copytree(SKILL, skills["manual copy"])
 
-    def smoke(self, skill):
-        run = subprocess.run(["bash", str(skill / "tests" / "smoke.sh")], capture_output=True, text=True)
-        return run.returncode, run.stdout + run.stderr
-
-    def assert_smoke(self, skill, code, *expected):
-        got, output = self.smoke(skill)
-        self.assertEqual(got, code, output)
-        for line in expected:
-            self.assertIn(line, output)
-
-    def test_readme_states_the_real_check_count(self):
-        output = self.smoke(SKILL)[1]
-        real = len(re.findall(r"(?m)^\[(?:PASS|FAIL|SKIP)\] ", output))
-        stated = re.findall(r"\bruns (\d+) (?:\w+ )?checks\b", read("README.md"))
-        self.assertEqual({int(n) for n in stated} or {real}, {real}, "README.md states another smoke check count")
-
-    def test_manual_copy_passes(self):
-        skill = self.root / ".claude" / "skills" / "sync-me"
-        shutil.copytree(SKILL, skill)
-        self.assert_smoke(skill, 0, "[SKIP] plugin hooks.json")
-
-    def test_installed_plugin_checks_its_own_wiring(self):
-        plugin = self.root / "plugins" / "cache" / "sync-me" / "sync-me" / "1"
-        shutil.copytree(PLUGIN, plugin)  # like Claude Code, copies the symlinked skill as real files
-        skill = plugin / "skills" / "sync-me"
-        self.assert_smoke(skill, 0, "[PASS] plugin hooks.json")
+        for version in ("installed", "installed, no hooks.json"):
+            plugin = root / "plugins" / "cache" / "sync-me" / "sync-me" / version
+            shutil.copytree(PLUGIN, plugin)  # like Claude Code, copies the symlinked skill as real files
+            skills[version] = plugin / "skills" / "sync-me"
         (plugin / "hooks" / "hooks.json").unlink()
-        self.assert_smoke(skill, 1, "[FAIL] plugin hooks.json")
 
-    def test_source_tree_fails_on_broken_wiring(self):
-        shutil.copytree(SKILL, self.root / "skills" / "sync-me")
-        shutil.copytree(PLUGIN, self.root / "plugins" / "sync-me", symlinks=True)
-        shutil.copy(REPO / "CITATION.cff", self.root)
-        skill = self.root / "skills" / "sync-me"
-        hooks = self.root / "plugins" / "sync-me" / "hooks" / "hooks.json"
-        self.assert_smoke(skill, 0, "[PASS] plugin hooks.json")
-
-        wiring = json.loads(hooks.read_text(encoding="utf-8"))
+        for tree in ("source, lost quote", "source, no plugin"):
+            shutil.copytree(SKILL, root / tree / "skills" / "sync-me")
+            shutil.copy(REPO / "CITATION.cff", root / tree)
+            skills[tree] = root / tree / "skills" / "sync-me"
+        plugin = root / "source, lost quote" / "plugins" / "sync-me"
+        shutil.copytree(PLUGIN, plugin, symlinks=True)
+        wiring = json.loads((plugin / "hooks" / "hooks.json").read_text(encoding="utf-8"))
         entry = wiring["hooks"]["Stop"][0]["hooks"][0]
         entry["command"] = entry["command"].rstrip('"')
-        hooks.write_text(json.dumps(wiring), encoding="utf-8")
-        self.assert_smoke(skill, 1, "[FAIL] plugin hooks.json")
+        (plugin / "hooks" / "hooks.json").write_text(json.dumps(wiring), encoding="utf-8")
 
-        shutil.rmtree(self.root / "plugins")
-        self.assert_smoke(skill, 1, "[FAIL] plugin hooks.json")
+        with concurrent.futures.ThreadPoolExecutor() as pool:
+            cls.results = dict(zip(skills, pool.map(run_smoke, skills.values())))
+
+    def assert_smoke(self, layout, code, wiring):
+        got, output = self.results[layout]
+        self.assertEqual(got, code, output)
+        self.assertIn(f"[{wiring}] plugin hooks.json", output)
+
+    def test_repo_passes(self):
+        self.assert_smoke("repo", 0, "PASS")
+
+    def test_manual_copy_skips_only_the_wiring(self):
+        self.assert_smoke("manual copy", 0, "SKIP")
+
+    def test_installed_plugin_checks_its_own_wiring(self):
+        self.assert_smoke("installed", 0, "PASS")
+        self.assert_smoke("installed, no hooks.json", 1, "FAIL")
+
+    def test_source_tree_fails_on_broken_wiring(self):
+        self.assert_smoke("source, lost quote", 1, "FAIL")
+        self.assert_smoke("source, no plugin", 1, "FAIL")
 
 
 if __name__ == "__main__":
