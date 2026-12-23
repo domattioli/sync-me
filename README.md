@@ -60,17 +60,19 @@ Use unstick when one point lost you, catch-up when the whole thread did, and dec
 
 ### Where notes go
 
-Each session writes a dated note, and the skill reads earlier notes before it starts, so a later session builds on what you already know. On first use in a repo, sync-me asks once where to keep these notes:
+Unstick, catch-up and decide sessions write a dated note and read earlier notes before the first part or decision, so a later session builds on what you already know. Walk mode puts its closing note in the chat, and in the dated note only if one exists. On first use in a repo, sync-me asks once where to keep these notes:
 
 - **Local (default):** `<repo>/.sync-me/`.
 - **Central:** a folder you choose. Notes for each repo go to `<folder>/<repo>/`.
 
-The answer is saved as one line (`notes_root=local` or `notes_root=/abs/path`) in `<repo>/.sync-me/config`. If that file is missing, `~/.config/sync-me/config` applies, so one line there sets a central store for every repo. Teaching preferences ("skip analogies", "shorter") are kept in `NOTES.md` at the notes root. To change the choice, run:
+The answer is saved as one line (`notes_root=local` or `notes_root=/abs/path`) in `<repo>/.sync-me/config`. If that file is missing or has no `notes_root` line, `~/.config/sync-me/config` applies, so one line there sets a central store for every repo. Teaching preferences ("skip analogies", "shorter") are kept in `NOTES.md` at the notes root. To change the choice, run one of these from inside the repo you want to configure:
 
 ```
-skills/sync-me/scripts/notes_path.sh --set local
-skills/sync-me/scripts/notes_path.sh --set /abs/path/to/notes
+bash ~/.claude/plugins/marketplaces/sync-me/skills/sync-me/scripts/notes_path.sh --set local
+bash ~/.claude/plugins/marketplaces/sync-me/skills/sync-me/scripts/notes_path.sh --set /abs/path/to/notes
 ```
+
+That is the script's path after a plugin install. After a manual install, use `~/.claude/skills/sync-me/scripts/notes_path.sh` instead.
 
 Add `.sync-me/` to `.gitignore` if the notes should stay out of version control.
 
@@ -78,18 +80,18 @@ Add `.sync-me/` to `.gitignore` if the notes should stay out of version control.
 
 Agents often end a long reply with decisions for you written as prose. The decide hook is a Claude Code Stop hook that catches this: when a reply leaves decisions in prose and the agent asked no `AskUserQuestion` question in that turn, the hook blocks the stop once and tells the agent to run decide mode. It never blocks twice in a row.
 
-A plugin install ships the hook, but it does nothing until you turn it on. To turn it on for one repo, or for every repo:
+A plugin install ships the hook, but it does nothing until you turn it on. To turn it on for the repo you are in, or for every repo:
 
 ```
-skills/sync-me/scripts/notes_path.sh --hook on
-skills/sync-me/scripts/notes_path.sh --hook on --user
+bash ~/.claude/plugins/marketplaces/sync-me/skills/sync-me/scripts/notes_path.sh --hook on
+bash ~/.claude/plugins/marketplaces/sync-me/skills/sync-me/scripts/notes_path.sh --hook on --user
 ```
 
 Each command writes the line `decide_hook=on` to the same config file the notes location uses (`<repo>/.sync-me/config`, or `~/.config/sync-me/config` with `--user`). You can also add that line by hand. A repo line wins over the user-wide line, so `--hook off` in one repo turns it off there. `SYNC_ME_DECIDE_HOOK=off` in the environment turns it off for a session. The hook needs `jq`; without `jq` it does nothing.
 
-A manual install (copying `skills/sync-me/`) gets no hook. To add it, put a Stop hook in your Claude Code settings whose command is `bash ~/.claude/skills/sync-me/scripts/decide_stop_hook.sh`, then turn it on as above.
+A manual install (copying `skills/sync-me/`) gets no hook. To add it, put a Stop hook in your Claude Code settings whose command is `bash ~/.claude/skills/sync-me/scripts/decide_stop_hook.sh`, then turn it on as above with the manual install path.
 
-The matcher favors precision. It fires on lead-ins such as "Your calls:", "Decide:", "Decisions for you", "I need three decisions from you", "until you rule on" and "Which do you want?", and on two or more list items that end with a question mark. It ignores text in code and in quotation marks, and it does not fire on a lone trailing "Want me to...?".
+The matcher favors precision. It fires on lead-ins such as "Your calls:", "Decide:", "Decisions for you", "I need three decisions from you", "until you rule on" and "Which do you want?", and on two or more list items that end with a question mark. It ignores text in code and in double quotation marks, and it does not fire on a lone trailing "Want me to...?".
 
 ## 4. Method
 
@@ -117,7 +119,7 @@ The target metric is `operator_round_trips_to_success`: turn pairs per walk step
 ## 6. Limitations
 
 - No measured learning outcome yet. The recall-check design rests on retrieval-practice research, not on data from this skill.
-- The skill depends on the `AskUserQuestion` tool for its checks. Without it, options appear as plain text.
+- The skill asks every question through the `AskUserQuestion` tool and never in prose. Its checks do not work where that tool is not available.
 - The quality of a catch-up depends on the sources it can read. A session with no handoff, commits or transcript gives a thin card.
 - The decide hook matches English phrasing with fixed patterns. It misses decisions phrased in other ways, and it can fire on a reply that only describes decisions. When it fires by mistake, the agent says so in one line and stops.
 - The decide hook reads the Claude Code transcript format. A change to that format can silence the hook; it never blocks on a transcript it cannot read.
