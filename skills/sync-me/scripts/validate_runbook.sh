@@ -13,6 +13,8 @@ if [[ $# -eq 0 ]]; then
 fi
 
 RUNBOOK="$1"
+# A name such as "-e" would reach jq as an option
+[[ "$RUNBOOK" == -* ]] && RUNBOOK="./$RUNBOOK"
 
 # Check file exists
 if [[ ! -f "$RUNBOOK" ]]; then
@@ -26,8 +28,8 @@ if ! command -v jq &> /dev/null; then
     exit 2
 fi
 
-# Check valid JSON
-if ! jq empty "$RUNBOOK" 2>/dev/null; then
+# Check valid JSON: exactly one document (jq alone accepts an empty file or several)
+if ! jq -se 'length == 1' "$RUNBOOK" &>/dev/null; then
     echo "ERROR: Not valid JSON: $RUNBOOK" >&2
     exit 2
 fi
@@ -38,24 +40,33 @@ fi
 
 SCHEMA_ERRORS=0
 
-# Check .steps exists and is non-empty array
-if ! jq -e '.steps | type == "array" and length > 0' "$RUNBOOK" &>/dev/null; then
-    echo "SCHEMA: Top-level .steps must exist and be a non-empty array" >&2
+# Check top-level .title exists and is a string
+if ! jq -e '.title | type == "string"' "$RUNBOOK" &>/dev/null; then
+    echo "SCHEMA: Top-level .title must be a string" >&2
     ((SCHEMA_ERRORS++))
 fi
 
+# Check .steps exists and is non-empty array
+STEP_COUNT=0
+if ! jq -e '.steps | type == "array" and length > 0' "$RUNBOOK" &>/dev/null; then
+    echo "SCHEMA: Top-level .steps must exist and be a non-empty array" >&2
+    ((SCHEMA_ERRORS++))
+else
+    STEP_COUNT=$(jq '.steps | length' "$RUNBOOK")
+fi
+
 # Check each step and collect all violations
-STEP_COUNT=$(jq '.steps | length' "$RUNBOOK")
 SEEN_IDS=()
 for ((i=0; i<STEP_COUNT; i++)); do
     STEP=$(jq ".steps[$i]" "$RUNBOOK")
 
-    # Check .id exists and is a number
-    if ! jq -e '.id | type == "number"' <<< "$STEP" &>/dev/null; then
-        echo "SCHEMA: Step $i: .id must be a number" >&2
+    # Check .id exists and is an integer
+    if ! jq -e '.id | type == "number" and . == floor' <<< "$STEP" &>/dev/null; then
+        echo "SCHEMA: Step $i: .id must be an integer" >&2
         ((SCHEMA_ERRORS++))
     else
-        ID=$(jq '.id' <<< "$STEP")
+        # floor prints 1 and 1.0 the same way
+        ID=$(jq '.id | floor' <<< "$STEP")
         # Check for duplicate IDs
         found_dup=0
         for seen_id in "${SEEN_IDS[@]:-}"; do
@@ -118,6 +129,16 @@ for ((i=0; i<STEP_COUNT; i++)); do
         done
     fi
 
+    # Check optional fields have the right type when present
+    if ! jq -e '.order_critical | . == null or type == "boolean"' <<< "$STEP" &>/dev/null; then
+        echo "SCHEMA: Step $i: .order_critical must be true or false" >&2
+        ((SCHEMA_ERRORS++))
+    fi
+    if ! jq -e '.order_note | . == null or type == "string"' <<< "$STEP" &>/dev/null; then
+        echo "SCHEMA: Step $i: .order_note must be a string" >&2
+        ((SCHEMA_ERRORS++))
+    fi
+
     # Check order_critical logic
     if jq -e '.order_critical == true' <<< "$STEP" &>/dev/null; then
         if ! jq -e '.order_note | type == "string" and length > 0' <<< "$STEP" &>/dev/null; then
@@ -133,27 +154,22 @@ done
 
 SECRET_ERRORS=0
 
-# Concatenate all step text fields
-TEXT_BLOB=$(jq -r '
-  .steps[] | (
-    (.instruction // ""),
-    (.success.label // ""),
-    (.success.assert // ""),
-    (.failures[] | .label // ""),
-    (.failures[] | .diagnosis_hint // "")
-  )
-' "$RUNBOOK" | tr '\n' ' ')
+# Concatenate every string in the file, because the agent reads all of it. --stream also
+# yields object keys and the values of repeated keys, and works when the schema is broken.
+TEXT_BLOB=$(jq -r --stream '.. | strings' "$RUNBOOK" | tr '\n' ' ')
 
 # Secret patterns (case-sensitive where applicable)
 declare -a SECRET_PATTERNS=(
-    # Anthropic API key
-    'sk-ant-api[0-9]{2}-[A-Za-z0-9_-]{20,}'
-    # OpenAI-style API key
-    'sk-[A-Za-z0-9]{32,}'
-    # GitHub PAT
+    # Anthropic API key (api03), admin key (admin01) or OAuth token (oat01)
+    'sk-ant-[a-z]+[0-9]{2}-[A-Za-z0-9_-]{20,}'
+    # OpenAI-style API key; no letter before "sk-", so "disk-<32 hex>" is not a match
+    '(^|[^a-z])sk-[A-Za-z0-9]{32,}'
+    '(^|[^a-z])sk-(proj|svcacct|admin)-[A-Za-z0-9_-]{32,}'
+    # GitHub PAT (classic, fine-grained)
     'ghp_[A-Za-z0-9]{30,}'
-    # AWS access key id
-    'AKIA[0-9A-Z]{16}'
+    'github_pat_[A-Za-z0-9_]{30,}'
+    # AWS access key id (long-term, temporary)
+    '(AKIA|ASIA)[0-9A-Z]{16}'
 )
 
 declare -a MATCHED_PATTERNS=()
@@ -166,7 +182,7 @@ done
 
 if [[ ${#MATCHED_PATTERNS[@]} -gt 0 ]]; then
     for pattern in "${MATCHED_PATTERNS[@]}"; do
-        echo "SECRET: pattern $pattern detected in step text — the AI must never emit a real secret; tell the human to generate it locally instead (openssl rand, etc.)" >&2
+        echo "SECRET: pattern $pattern detected in runbook text — the AI must never emit a real secret; tell the human to generate it locally instead (openssl rand, etc.)" >&2
     done
     SECRET_ERRORS=1
 fi

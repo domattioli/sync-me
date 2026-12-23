@@ -41,6 +41,57 @@ check "missing file" 2 "$?"
 "$SCRIPT" > /dev/null 2>&1
 check "no arguments" 2 "$?"
 
+LINT_DIR="$(mktemp -d "${TMPDIR:-/tmp}/sync-me-lint.XXXXXX")"
+VALID="${HERE}/fixtures/valid_runbook.json"
+lint_case() {  # <name> <expected exit> <jq edit of the valid runbook> [value of $v]
+    jq --arg v "${4:-$FAKE_KEY}" "$3" "$VALID" > "$LINT_DIR/case.json"
+    "$SCRIPT" "$LINT_DIR/case.json" > /dev/null 2>&1
+    check "$1" "$2" "$?"
+}
+
+lint_case "secret in a step title" 3 '.steps[0].title = $v'
+lint_case "secret in an order note" 3 '.steps[1].order_note = $v'
+lint_case "secret in the runbook title" 3 '.title = $v'
+lint_case "secret nested in an undocumented field" 3 '.steps[0].notes = {hint: [$v]}'
+lint_case "secret as an object key" 3 '.steps[0].notes = {($v): true}'
+lint_case "secret after a step without failures" 3 'del(.steps[0].failures) | .steps[1].instruction = $v'
+lint_case "secret when .steps is not an array" 3 '.steps = $v'
+printf '{"title": "%s", "title": "Repeated key", "steps": []}' "$FAKE_KEY" > "$LINT_DIR/case.json"
+"$SCRIPT" "$LINT_DIR/case.json" > /dev/null 2>&1
+check "secret hidden by a repeated JSON key" 3 "$?"
+
+# Prefix plus 40 filler characters, joined at runtime for the same reason as above.
+RUN40="$(printf 'A%.0s' {1..40})"
+for prefix in "sk-ant-""admin01-" "sk-ant-""oat01-" "sk-""proj-a_b-" "sk-""svcacct-" "sk-""admin-" \
+              "github""_pat_" "AS""IA"; do
+    lint_case "secret shape ${prefix}" 3 '.steps[0].instruction = "Use " + $v' "${prefix}${RUN40}"
+done
+lint_case "resource id disk-<40 characters> is not a secret" 0 '.steps[0].instruction = "Open " + $v' "disk-${RUN40}"
+
+lint_case "missing runbook title" 1 'del(.title)'
+lint_case "id is not an integer" 1 '.steps[0].id = 1.5'
+sed 's/"id": 2,/"id": 1.0,/' "$VALID" > "$LINT_DIR/case.json"
+"$SCRIPT" "$LINT_DIR/case.json" > /dev/null 2>&1
+check "ids 1 and 1.0 are duplicates" 1 "$?"
+lint_case "order_critical as a string" 1 '.steps[1].order_critical = "true"'
+lint_case "order_note as a number" 1 '.steps[0].order_note = 5'
+lint_case "order_critical may be absent" 0 'del(.steps[0].order_critical)'
+jq '.steps = "abc"' "$VALID" > "$LINT_DIR/case.json"
+out="$("$SCRIPT" "$LINT_DIR/case.json" 2>&1)"
+[[ "$out" == *"INVALID (schema)"* && "$out" != *"jq: error"* && "$out" != *"Step 0"* ]]
+check "steps as a string gives one clean schema error" 0 "$?"
+
+: > "$LINT_DIR/case.json"
+"$SCRIPT" "$LINT_DIR/case.json" > /dev/null 2>&1
+check "empty file is not valid JSON" 2 "$?"
+cat "$VALID" "$VALID" > "$LINT_DIR/case.json"
+"$SCRIPT" "$LINT_DIR/case.json" > /dev/null 2>&1
+check "two JSON documents in one file" 2 "$?"
+cp "$VALID" "$LINT_DIR/-runbook.json"
+(cd "$LINT_DIR" && "$SCRIPT" -runbook.json) > /dev/null 2>&1
+check "file name with a leading dash" 0 "$?"
+rm -rf "$LINT_DIR"
+
 # --- notes location config ---
 SANDBOX="$(mktemp -d "${TMPDIR:-/tmp}/sync-me-notes.XXXXXX")"
 mkdir -p "$SANDBOX/myrepo"
