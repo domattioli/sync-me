@@ -51,7 +51,7 @@ main() {
     [[ "${SYNC_ME_DECIDE_HOOK:-}" != "off" ]] || return 0
     command -v jq > /dev/null 2>&1 || return 0
 
-    local input active transcript cwd repo enabled text
+    local input active transcript cwd repo enabled lines text
     input="$(cat)"
     active="$(printf '%s' "$input" | jq -r '.stop_hook_active // false' 2>/dev/null)"
     [[ "$active" == "false" ]] || return 0
@@ -70,33 +70,49 @@ main() {
     [[ -n "$transcript" && -f "$transcript" && -r "$transcript" ]] || return 0
 
     # The last turn: assistant entries after the last user entry that carries
-    # text (tool results do not start a turn). If any of them called
-    # AskUserQuestion, print nothing. Otherwise print the closing reply: the
-    # text blocks after the turn's last tool call.
-    text="$(tail -n 400 "$transcript" 2>/dev/null | jq -R -n -r '
-        [inputs | fromjson? | select(type == "object")] as $e
-        | ([$e | to_entries[]
-            | select(.value.type == "user"
-                and ((.value.message.content | type) == "string"
-                     or ([.value.message.content[]? | select(type == "object" and .type == "text")] | length > 0)))
-            | .key] | last // -1) as $start
-        | [$e[($start + 1):][] | select(.type == "assistant") | .message.content[]? | select(type == "object")] as $b
-        | if ([$b[] | select(.type == "tool_use" and .name == "AskUserQuestion")] | length) > 0 then ""
-          else
-            ([$b | to_entries[] | select(.value.type == "tool_use") | .key] | last // -1) as $lt
-            | [$b[($lt + 1):][] | select(.type == "text") | .text] | join("\n")
-          end
-    ' 2>/dev/null)" || return 0
+    # text. Tool results, entries Claude Code injects (isMeta, such as a loaded
+    # skill, and compaction summaries) and subagent entries (isSidechain) do not
+    # start a turn. If the turn called AskUserQuestion, print nothing. Otherwise
+    # print the closing reply: the text blocks after the turn's last tool call
+    # or injected entry. Read a short tail first, more only when the turn began
+    # before it.
+    for lines in 400 4000 +1; do
+        text="$(tail -n "$lines" "$transcript" 2>/dev/null | jq -R -n -r --arg lines "$lines" '
+            reduce (inputs | fromjson? | select(type == "object" and .isSidechain != true)) as $e
+                ({start: false, asked: false, text: []};
+                if $e.type == "user"
+                    and (($e.message.content | type) == "string"
+                         or ([$e.message.content[]? | select(type == "object" and .type == "text")] | length > 0))
+                then .text = []
+                    | if $e.isMeta == true or $e.isCompactSummary == true then .
+                      else .start = true | .asked = false end
+                elif $e.type == "assistant" then
+                    reduce ($e.message.content[]? | select(type == "object")) as $b (.;
+                        if $b.type == "tool_use" then .text = [] | .asked = (.asked or $b.name == "AskUserQuestion")
+                        elif $b.type == "text" then .text += [$b.text]
+                        else . end)
+                else . end)
+            | if .asked then ""
+              elif .start or $lines == "+1" then .text | join("\n")
+              else error("the turn began before this tail") end
+        ' 2>/dev/null)" && break
+    done
     [[ -n "$text" ]] || return 0
 
     # Drop what the agent quotes rather than says: fenced code, block quotes,
     # inline code and short double-quoted spans. Then match line by line.
+    # $open is a line that opens a fence, alone or as the first line of a list
+    # item; ```x``` on one line is inline code. A fence closes on a line that
+    # holds only its own character, at least as many as opened it.
     printf '%s' "$text" | jq -R -s -e --arg lead "$LABEL_RE" --arg phrase "$PHRASE_RE" --arg qitem "$QITEM_RE" '
-        split("\n")
-        | reduce .[] as $l ({fence: false, out: []};
-            if ($l | test("^\\s*(```|~~~)")) then .fence = (.fence | not)
-            elif .fence or ($l | test("^\\s*>")) then .
-            else .out += [$l | gsub("`[^`]*`"; "") | gsub("\"[^\"]{0,120}\""; "") | gsub("“[^”]{0,120}”"; "")]
+        "^\\s*(?:(?:[-*+]|\\d+[.)])\\s+)*(?<fence>`{3,}(?=[^`]*$)|~{3,})" as $open
+        | split("\n")
+        | reduce .[] as $l ({fence: "", out: []};
+            if .fence != "" then
+                .fence as $f | if ($l | test("^\\s*" + $f + "+\\s*$")) then .fence = "" else . end
+            elif ($l | test($open)) then .fence = ($l | capture($open).fence)
+            elif ($l | test("^\\s*>")) then .
+            else .out += [$l | gsub("(`+)(?!`).*?[^`]\\1(?!`)"; "") | gsub("\"[^\"]{0,120}\""; "") | gsub("“[^”]{0,120}”"; "")]
             end)
         | .out
         | (map(select(test($lead; "i") or test($phrase; "i"))) | length > 0)

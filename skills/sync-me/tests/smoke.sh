@@ -95,11 +95,28 @@ DECISIONS=$'The build is green and the migration ran on the staging copy.\n\n**Y
 { user_msg "How does the hook work?"; reply 'It fires on a line such as `Your calls:` when no question was asked.'; } > "$HSB/mention.jsonl"
 { user_msg "Status?"; tool_call AskUserQuestion; tool_result; reply "$DECISIONS"; } > "$HSB/asked.jsonl"
 
+# Entries that are not a new turn: injected text, a compaction summary, subagent traffic.
+as() { jq -c ". + $1"; }
+asked() { user_msg "Status?"; tool_call AskUserQuestion; tool_result; }
+{ asked; user_msg "Skill text." | as '{isMeta: true}'; reply "$DECISIONS"; } > "$HSB/injected.jsonl"
+{ asked; user_msg "Earlier work, in short." | as '{isCompactSummary: true}'; reply "$DECISIONS"; } > "$HSB/compacted.jsonl"
+{ asked; user_msg "Count the files." | as '{isSidechain: true}'; reply "$DECISIONS"; } > "$HSB/subagent-prompt.jsonl"
+{ user_msg "Status?"; reply "Done."; reply "$DECISIONS" | as '{isSidechain: true}'; } > "$HSB/subagent-reply.jsonl"
+filler() { printf '{"type": "progress"}\n%.0s' {1..4500}; }
+{ asked; filler; reply "$DECISIONS"; } > "$HSB/long.jsonl"
+{ user_msg "Status?"; filler; reply "$DECISIONS"; } > "$HSB/long-unasked.jsonl"
+{ asked; user_msg "Go on."; reply "$DECISIONS"; } > "$HSB/asked-before.jsonl"
+{ user_msg "Status?"; reply "$DECISIONS"; user_msg "Wake up." | as '{isMeta: true}'; reply "Nothing new."; } > "$HSB/answered.jsonl"
+{ user_msg "Status?"; reply "$DECISIONS"; } | sed '2s/.\{40\}$//' > "$HSB/half.jsonl"
+
 run_hook() {  # <transcript> [stop_hook_active]
     printf '{"transcript_path": "%s", "stop_hook_active": %s, "cwd": "%s"}' "$1" "${2:-false}" "$HSB/repo" | bash "$HOOK"
 }
 hook_fires() { local o; o="$(run_hook "$@")" && [[ "$o" == *'"decision": "block"'* ]]; }
 hook_silent() { local o; o="$(run_hook "$@")" && [[ -z "$o" ]]; }
+says() { { user_msg "Status?"; reply "$1"; } > "$HSB/says.jsonl"; }  # a turn with this reply only
+says_fires() { says "$1"; hook_fires "$HSB/says.jsonl"; }
+says_silent() { says "$1"; hook_silent "$HSB/says.jsonl"; }
 
 hook_silent "$HSB/decisions.jsonl"; check "hook is off by default (no config line)" 0 "$?"
 echo "decide_hook=on" > "$HSB/user-config"
@@ -112,11 +129,40 @@ hook_silent "$HSB/decisions.jsonl" true; check "hook silent when stop_hook_activ
 hook_silent "$HSB/missing.jsonl"; check "hook silent on a missing transcript" 0 "$?"
 SYNC_ME_DECIDE_HOOK=off hook_silent "$HSB/decisions.jsonl"; check "hook silent when SYNC_ME_DECIDE_HOOK=off" 0 "$?"
 AGENTS_INC_WORKER=1 hook_silent "$HSB/decisions.jsonl"; check "hook silent when AGENTS_INC_WORKER is set" 0 "$?"
+hook_silent "$HSB/half.jsonl"; check "hook silent on a half-written transcript line" 0 "$?"
+
+hook_silent "$HSB/injected.jsonl"; check "hook silent when injected text follows the AskUserQuestion call" 0 "$?"
+hook_silent "$HSB/compacted.jsonl"; check "hook silent when a compaction summary follows the AskUserQuestion call" 0 "$?"
+hook_silent "$HSB/subagent-prompt.jsonl"; check "hook silent when a subagent prompt follows the AskUserQuestion call" 0 "$?"
+hook_silent "$HSB/subagent-reply.jsonl"; check "hook ignores a subagent's reply" 0 "$?"
+hook_silent "$HSB/long.jsonl"; check "hook silent when the AskUserQuestion call is 4500 lines back in the turn" 0 "$?"
+hook_fires "$HSB/long-unasked.jsonl"; check "hook fires when the turn began 4500 lines back" 0 "$?"
+hook_fires "$HSB/asked-before.jsonl"; check "hook fires when only an earlier turn used AskUserQuestion" 0 "$?"
+hook_silent "$HSB/answered.jsonl"; check "hook ignores decisions in an earlier reply" 0 "$?"
+
+for lead in "Decide:" "Decisions for you" "The merge is on hold until you rule on the name." "Which do you want?"; do
+    says_fires "$lead"; check "hook fires on '$lead'" 0 "$?"
+done
+says_fires $'- Merge now?\n- Tag now?'; check "hook fires on two list items that end with '?'" 0 "$?"
+says_silent 'It fires on "Which do you want?" and “Your calls:”.'; check "hook silent on text in quotation marks" 0 "$?"
+says_silent 'It fires on ``Which do you want?`` too.'; check "hook silent on code in double backticks" 0 "$?"
+
+says_fires $'```make test```\nYour calls:\n- Ship it.'; check "one-line code in triple backticks opens no fence" 0 "$?"
+says_silent $'```make test```\n```\nYour calls:\n```\nDone.'; check "a fence after one-line code still hides its text" 0 "$?"
+says_fires $'````md\n```js\n````\nYour calls:\n- Ship it.'; check "a shorter fence does not close a longer one" 0 "$?"
+says_silent $'```\n~~~\nYour calls:\n```\nDone.'; check "tildes do not close a backtick fence" 0 "$?"
+says_silent $'```\n```js\nYour calls:\n```\nDone.'; check "a fence line with an info string closes nothing" 0 "$?"
+says_fires $'- ```bash\n  make\n  ```\nYour calls:\n- Ship it.'; check "a fence that starts a list item closes" 0 "$?"
+
 # jq 1.5 and 1.6 reject a keyword as a variable name, which silences the hook.
 grep -qE -- '--arg(json)? (and|as|catch|def|elif|else|end|foreach|if|import|include|label|or|reduce|then|try) ' "$HOOK"
 check "hook passes jq no variable named like a keyword" 1 "$?"
+
 mkdir -p "$HSB/repo/.sync-me" && echo "decide_hook=off" > "$HSB/repo/.sync-me/config"
 hook_silent "$HSB/decisions.jsonl"; check "repo config decide_hook=off overrides the user config" 0 "$?"
+SYNC_ME_DECIDE_HOOK=on hook_fires "$HSB/decisions.jsonl"; check "SYNC_ME_DECIDE_HOOK=on overrides the config" 0 "$?"
+echo "decide_hook=on" > "$HSB/repo/.sync-me/config"; echo "decide_hook=off" > "$HSB/user-config"
+hook_fires "$HSB/decisions.jsonl"; check "repo config decide_hook=on overrides the user config" 0 "$?"
 rm -rf "$HSB"
 unset SYNC_ME_REPO SYNC_ME_CONFIG
 
