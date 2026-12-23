@@ -28,4 +28,4 @@ The concept DOI is set in `tests/test_release_metadata.py`, `CITATION.cff` and t
 
 ## Fixtures
 
-Never put a real or realistic secret in a fixture. Build fake tokens at runtime, as `tests/smoke.sh` does.
+Never put a real or realistic secret in a fixture. Build fake tokens at runtime, as `skills/sync-me/tests/smoke.sh` does.

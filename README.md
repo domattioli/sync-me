@@ -63,7 +63,7 @@ Use unstick when one point lost you, catch-up when the whole thread did, and dec
 Unstick, catch-up and decide sessions write a dated note and read earlier notes before the first part or decision, so a later session builds on what you already know. Walk mode puts its closing note in the chat, and in the dated note only if one exists. On first use in a repo, sync-me asks once where to keep these notes:
 
 - **Local (default):** `<repo>/.sync-me/`.
-- **Central:** a folder you choose. Notes for each repo go to `<folder>/<repo>/`.
+- **Central:** a folder you choose. Notes for each repo go to `<folder>/<repo>/`. The path must be absolute. The script refuses a relative path, or `~/notes` written in the config file, with exit code 2.
 
 The answer is saved as one line (`notes_root=local` or `notes_root=/abs/path`) in `<repo>/.sync-me/config`. If that file is missing or has no `notes_root` line, `~/.config/sync-me/config` applies, so one line there sets a central store for every repo. Teaching preferences ("skip analogies", "shorter") are kept in `NOTES.md` at the notes root. To change the choice, run one of these from inside the repo you want to configure:
 
@@ -72,7 +72,7 @@ bash ~/.claude/plugins/marketplaces/sync-me/skills/sync-me/scripts/notes_path.sh
 bash ~/.claude/plugins/marketplaces/sync-me/skills/sync-me/scripts/notes_path.sh --set /abs/path/to/notes
 ```
 
-That is the script's path after a plugin install. After a manual install, use `~/.claude/skills/sync-me/scripts/notes_path.sh` instead.
+That is the script's path after a plugin install. After a manual install, use `~/.claude/skills/sync-me/scripts/notes_path.sh` instead. If you set `CLAUDE_CONFIG_DIR`, replace `~/.claude` with that folder in every path here.
 
 Add `.sync-me/` to `.gitignore` if the notes should stay out of version control.
 
@@ -91,7 +91,7 @@ Each command writes the line `decide_hook=on` to the same config file the notes 
 
 A manual install (copying `skills/sync-me/`) gets no hook. To add it, put a Stop hook in your Claude Code settings whose command is `bash ~/.claude/skills/sync-me/scripts/decide_stop_hook.sh`, then turn it on as above with the manual install path.
 
-The matcher favors precision. It fires on lead-ins such as "Your calls:", "Decide:", "Decisions for you", "I need three decisions from you", "until you rule on" and "Which do you want?", and on two or more list items that end with a question mark. It ignores text in code and in double quotation marks, and it does not fire on a lone trailing "Want me to...?".
+The matcher favors precision. It fires on lead-ins such as "Your calls:", "Decide:", "Decisions for you", "I need three decisions from you", "until you rule on" and "Which do you want?", and on two or more list items that end with a question mark. It ignores text in code and in double quotation marks (up to 120 characters), and it does not fire on a lone trailing "Want me to...?".
 
 ## 4. Method
 
@@ -114,7 +114,7 @@ The recall check and the prior-note read adapt ideas from mattpocock/skills `tea
 
 ## 5. Benchmarks
 
-The target metric is `operator_round_trips_to_success`: turn pairs per walk step until success is confirmed. It has not been measured yet; `skills/sync-me/tests/benchmark.md` holds the protocol. Decide mode's metric is `extra_turns_to_first_decision`: user turns between a reply that holds decisions and the first decision answered. A hand-classified pre-release sample from one user's sessions found 5 of 28 such replies answered with no extra turn; the benchmark file states the limits of that sample. The smoke suite (`bash skills/sync-me/tests/smoke.sh`) runs 26 deterministic checks: 5 runbook-linter cases, 7 notes-config cases, 11 decide-hook cases on synthetic transcripts, 1 check that the plugin wires the hook, and 2 checks on SKILL.md.
+The target metric is `operator_round_trips_to_success`: turn pairs per walk step until success is confirmed. It has not been measured yet; `skills/sync-me/tests/benchmark.md` holds the protocol. Decide mode's metric is `extra_turns_to_first_decision`: user turns between a reply that holds decisions and the first decision answered. A hand-classified pre-release sample from one user's sessions found 5 of 28 such replies answered with no extra turn; the benchmark file states the limits of that sample. The smoke suite (`bash skills/sync-me/tests/smoke.sh`) runs 108 deterministic checks: 42 runbook-linter cases, 24 notes-config cases, 39 decide-hook cases on synthetic transcripts, 1 check that the plugin wires the hook, and 2 checks on SKILL.md.
 
 ## 6. Limitations
 
