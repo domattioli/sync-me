@@ -69,23 +69,21 @@ main() {
     transcript="$(printf '%s' "$input" | jq -r '.transcript_path // empty' 2>/dev/null)"
     [[ -n "$transcript" && -f "$transcript" && -r "$transcript" ]] || return 0
 
-    # The last turn: assistant entries after the last user entry that carries
-    # text. Tool results, entries Claude Code injects (isMeta, such as a loaded
-    # skill, and compaction summaries) and subagent entries (isSidechain) do not
-    # start a turn. If the turn called AskUserQuestion, print nothing. Otherwise
-    # print the closing reply: the text blocks after the turn's last tool call
-    # or injected entry. Read a short tail first, more only when the turn began
-    # before it.
+    # The last turn: assistant entries after the last user entry that is a
+    # prompt. Tool results, text Claude Code injects (isMeta with no origin, such
+    # as a loaded skill), compaction summaries and subagent entries (isSidechain)
+    # are not prompts; a message from another session (isMeta with an origin) is.
+    # If the turn called AskUserQuestion, print nothing. Otherwise print the
+    # closing reply: the text blocks after the turn's last tool call or user
+    # entry. Read a short tail first, more only when the turn began before it.
     for lines in 400 4000 +1; do
         text="$(tail -n "$lines" "$transcript" 2>/dev/null | jq -R -n -r --arg lines "$lines" '
             reduce (inputs | fromjson? | select(type == "object" and .isSidechain != true)) as $e
                 ({start: false, asked: false, text: []};
-                if $e.type == "user"
-                    and (($e.message.content | type) == "string"
-                         or ([$e.message.content[]? | select(type == "object" and .type == "text")] | length > 0))
-                then .text = []
-                    | if $e.isMeta == true or $e.isCompactSummary == true then .
-                      else .start = true | .asked = false end
+                if $e.type == "user" then .text = []
+                    | if ($e.isMeta == true and $e.origin == null) or $e.isCompactSummary == true
+                          or ([$e.message.content[]? | select(type == "object" and .type == "tool_result")] | length > 0)
+                      then . else .start = true | .asked = false end
                 elif $e.type == "assistant" then
                     reduce ($e.message.content[]? | select(type == "object")) as $b (.;
                         if $b.type == "tool_use" then .text = [] | .asked = (.asked or $b.name == "AskUserQuestion")

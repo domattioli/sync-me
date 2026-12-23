@@ -107,6 +107,9 @@ filler() { printf '{"type": "progress"}\n%.0s' {1..4500}; }
 { user_msg "Status?"; filler; reply "$DECISIONS"; } > "$HSB/long-unasked.jsonl"
 { asked; user_msg "Go on."; reply "$DECISIONS"; } > "$HSB/asked-before.jsonl"
 { user_msg "Status?"; reply "$DECISIONS"; user_msg "Wake up." | as '{isMeta: true}'; reply "Nothing new."; } > "$HSB/answered.jsonl"
+{ asked; reply "Done."; user_msg "Go on." | as '{isMeta: true, origin: {kind: "peer"}}'; reply "$DECISIONS"; } > "$HSB/peer.jsonl"
+{ user_msg "Status?"; reply "$DECISIONS"; user_msg "" | as '{message: {content: [{type: "image"}]}}'; reply "Nothing new."; } > "$HSB/image.jsonl"
+{ user_msg "Status?"; tool_call AskUserQuestion; tool_result | jq -c '.message.content += [{type: "text", text: "Note."}]'; reply "$DECISIONS"; } > "$HSB/noted.jsonl"
 { user_msg "Status?"; reply "$DECISIONS"; } | sed '2s/.\{40\}$//' > "$HSB/half.jsonl"
 
 run_hook() {  # <transcript> [stop_hook_active]
@@ -139,6 +142,9 @@ hook_silent "$HSB/long.jsonl"; check "hook silent when the AskUserQuestion call 
 hook_fires "$HSB/long-unasked.jsonl"; check "hook fires when the turn began 4500 lines back" 0 "$?"
 hook_fires "$HSB/asked-before.jsonl"; check "hook fires when only an earlier turn used AskUserQuestion" 0 "$?"
 hook_silent "$HSB/answered.jsonl"; check "hook ignores decisions in an earlier reply" 0 "$?"
+hook_fires "$HSB/peer.jsonl"; check "hook fires when a message from another session started the turn" 0 "$?"
+hook_silent "$HSB/image.jsonl"; check "hook ignores decisions from before an image-only prompt" 0 "$?"
+hook_silent "$HSB/noted.jsonl"; check "hook silent when text comes with the AskUserQuestion result" 0 "$?"
 
 for lead in "Decide:" "Decisions for you" "The merge is on hold until you rule on the name." "Which do you want?"; do
     says_fires "$lead"; check "hook fires on '$lead'" 0 "$?"
