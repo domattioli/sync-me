@@ -1,14 +1,25 @@
 #!/usr/bin/env bash
 set -u
 
+unset CDPATH  # an exported CDPATH makes cd print a path into HERE
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SCRIPT="${HERE}/../scripts/validate_runbook.sh"
 NOTES="${HERE}/../scripts/notes_path.sh"
 SKILL_MD="${HERE}/../SKILL.md"
 
+command -v jq > /dev/null 2>&1 || { echo "smoke.sh: jq not found; the scripts and these tests need it" >&2; exit 1; }
+
+# Every section below puts its files under this one directory, removed on any
+# exit. Stop if mktemp fails: an empty path would put the sandboxes in "/".
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/sync-me-smoke.XXXXXX")" || { echo "smoke.sh: cannot create a temp directory" >&2; exit 1; }
+trap 'rm -rf "$WORK"' EXIT
+export TMPDIR="$WORK"
+
 PASS=0
 FAIL=0
+SKIP=0
 
+skip() { echo "[SKIP] $1"; SKIP=$((SKIP+1)); }
 check() {
     if [[ "$3" -eq "$2" ]]; then
         echo "[PASS] $1"; PASS=$((PASS+1))
@@ -117,11 +128,30 @@ hook_silent "$HSB/decisions.jsonl"; check "repo config decide_hook=off overrides
 rm -rf "$HSB"
 unset SYNC_ME_REPO SYNC_ME_CONFIG
 
-PLUGIN_ROOT="${HERE}/../../../plugins/sync-me"
-cmd="$(jq -r '.hooks.Stop[0].hooks[0].command' "$PLUGIN_ROOT/hooks/hooks.json" 2>/dev/null)"
-path="${cmd#bash \"\$\{CLAUDE_PLUGIN_ROOT\}/}"; path="${path%\"}"
-[[ "$cmd" == *decide_stop_hook.sh* && -f "$PLUGIN_ROOT/$path" ]]
-check "plugin hooks.json points at the hook script" 0 "$?"
+# --- plugin wiring ---
+# A repo checkout or release archive keeps the plugin in plugins/sync-me; an
+# installed plugin is its own root. Both must wire the hook. Only a manual copy
+# of skills/sync-me has no plugin, so only there is the check skipped.
+TREE="$(cd -P "${HERE}/../../.." && pwd)"
+if [[ -d "$TREE/plugins/sync-me" ]] || grep -qs '^title: sync-me$' "$TREE/CITATION.cff"; then
+    PLUGIN_ROOT="$TREE/plugins/sync-me"
+elif [[ "$TREE" == */plugins/cache/*/sync-me/* ]] || grep -qs 'sync-me' "$TREE/hooks/hooks.json"; then
+    PLUGIN_ROOT="$TREE"
+else
+    PLUGIN_ROOT=""
+fi
+if [[ -z "$PLUGIN_ROOT" ]]; then
+    skip "plugin hooks.json points at the hook script (manual copy: no plugin here)"
+else
+    cmd="$(jq -r '.hooks.Stop[0].hooks[0] | select(.type == "command") | .command' "$PLUGIN_ROOT/hooks/hooks.json" 2>/dev/null)"
+    path="${cmd#bash \"\$\{CLAUDE_PLUGIN_ROOT\}/}"; path="${path%\"}"
+    # Run the command as Claude Code would, on a reply that leaves a decision.
+    jq -cn '{type: "assistant", message: {role: "assistant", content: [{type: "text", text: "Your calls:\n1. Keep it.\n2. Drop it."}]}}' > "$WORK/wiring.jsonl"
+    out="$(jq -cn --arg t "$WORK/wiring.jsonl" '{transcript_path: $t, stop_hook_active: false}' \
+        | CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" SYNC_ME_DECIDE_HOOK=on AGENTS_INC_WORKER='' bash -c "$cmd" 2>/dev/null)"
+    [[ "$cmd" == *decide_stop_hook.sh* && -f "$PLUGIN_ROOT/$path" && "$out" == *'"decision": "block"'* ]]
+    check "plugin hooks.json points at the hook script" 0 "$?"
+fi
 
 # --- SKILL.md contract ---
 contract_ok=0
@@ -133,14 +163,22 @@ for pat in '^name: sync-me$' '^## Unstick mode' '^## Catch-up mode' '^## Walk mo
         echo "       missing in SKILL.md: $pat"; contract_ok=1
     fi
 done
+# Claude picks the skill from the frontmatter alone, so the name and the legacy
+# triggers must be there. A mention in the body does not trigger anything.
+front="$(sed -n '2,/^---$/p' "$SKILL_MD")"
+for pat in '^name: sync-me$' 'teach me' 'teach-me' 'explain' 'machine-teaching'; do
+    if ! grep -qE "$pat" <<< "$front"; then
+        echo "       missing in SKILL.md frontmatter: $pat"; contract_ok=1
+    fi
+done
 check "SKILL.md contract" 0 "$contract_ok"
 
-dep_ok=0
-if grep -nE 'DomI|asd-ste100-lens|write-like-scientist|agent-doc-sweep|doc_provenance|\.teach-me|—' "$SKILL_MD"; then
-    dep_ok=1
-fi
-check "SKILL.md has no external skill deps or em-dashes" 0 "$dep_ok"
+# grep exits 1 for "no match" and 2 for "cannot read", so expect exactly 1.
+grep -nE 'DomI|asd-ste100-lens|write-like-scientist|agent-doc-sweep|doc_provenance|\.teach-me|/home/|/Users/|—' "$SKILL_MD"
+check "SKILL.md has no external skill deps, private paths or em-dashes" 1 "$?"
 
 echo "---"
-echo "sync-me smoke: ${PASS} pass, ${FAIL} fail"
+summary="sync-me smoke: ${PASS} pass, ${FAIL} fail"
+[[ "$SKIP" -eq 0 ]] || summary+=", ${SKIP} skipped"
+echo "$summary"
 [[ "$FAIL" -eq 0 ]] || exit 1
