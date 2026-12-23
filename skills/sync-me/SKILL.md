@@ -26,7 +26,7 @@ On first use in a repo, run `scripts/notes_path.sh`.
 - Exit 0: it prints the notes directory. Use it.
 - Exit 4 (no config yet): ask the user once with `AskUserQuestion`. Options: "Local `.sync-me/` in this repo (Recommended)" and "A central folder I choose" (the user types an absolute path in Other). Then run `scripts/notes_path.sh --set local` or `scripts/notes_path.sh --set <path>`. Never ask again in that repo.
 
-The answer is stored as one line, `notes_root=local` or `notes_root=<path>`, in `<repo>/.sync-me/config`. When that file is missing, a user-wide `~/.config/sync-me/config` (same format) applies. Local notes go to `<repo>/.sync-me/`; central notes go to `<path>/<repo>/`. The preferences file `NOTES.md` sits at the notes root (`scripts/notes_path.sh --root`). Below, `<notes>` means the notes directory and `<root>` the notes root.
+The answer is stored as one line, `notes_root=local` or `notes_root=<path>`, in `<repo>/.sync-me/config`. When that file is missing or has no `notes_root` line, a user-wide `~/.config/sync-me/config` (same format) applies. Local notes go to `<repo>/.sync-me/`; central notes go to `<path>/<repo>/`. The preferences file `NOTES.md` sits at the notes root (`scripts/notes_path.sh --root`). Below, `<notes>` means the notes directory and `<root>` the notes root.
 
 ## Writing rules (all modes)
 
@@ -178,7 +178,7 @@ Runbook schema: `{"title": str, "steps": [{"id": int, "title": str, "instruction
 
 ## Version history
 
-- **v3.2.1** (2026-12-12): frontmatter description trimmed from 211 to about 60 words; mode names, core triggers and legacy aliases kept.
+- **v3.2.1** (2026-12-12): frontmatter description trimmed from 211 to 67 words; mode names, core triggers and legacy aliases kept.
 - **v3.2.0** (2026-11-12): decide mode added as the fourth mode, with an optional Stop hook (off by default) that runs it when a reply leaves decisions in prose.
 - **v3.1.0** (2026-10-28): operator rule: always interactive, questions only through `AskUserQuestion`, never prose.
 - **v3.0.0** (2026-10-18): renamed teach-me to sync-me and moved to a standalone repo. Self-contained: inline writing rules replace external writing skills. Notes location is asked once per repo and stored in `.sync-me/config` (local `.sync-me/` by default, or a central path). Legacy triggers kept.

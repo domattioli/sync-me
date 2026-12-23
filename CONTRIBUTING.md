@@ -24,7 +24,7 @@ Bash and Python standard library only. Match the style of the file you edit.
 
 Releases are tag pushes (`.github/workflows/release.yml`). Do not tag or publish without the maintainer.
 
-After the first Zenodo archive, set `CONCEPT_DOI` in `tests/test_release_metadata.py` and add the DOI to `CITATION.cff` and the README.
+The concept DOI is set in `tests/test_release_metadata.py`, `CITATION.cff` and the README. It covers every release, so a new release does not change it.
 
 ## Fixtures
 
