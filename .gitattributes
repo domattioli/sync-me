@@ -33,3 +33,7 @@ specs/ export-ignore
 *introspect*.yml export-ignore
 .github/ export-ignore
 # <<< release-ignore:end
+
+# Keep LF in every checkout. With core.autocrlf=true (the Git for Windows
+# default) the scripts would get CRLF line ends, and bash cannot run them.
+* text=auto eol=lf

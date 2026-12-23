@@ -1,9 +1,8 @@
 """Every release cites the same Zenodo concept DOI ("Cite all versions").
 
-Concept-DOI guard. CONCEPT_DOI stays None until the first Zenodo archive mints the concept DOI;
-until then the DOI tests are skipped. Set it right after the first archive. Zenodo's GitHub integration files each release as a new version under that
-concept, so the citation never changes between releases. The release workflow's test job runs this
-suite before anything is built or published. stdlib only; runs under unittest and pytest.
+Concept-DOI guard. Zenodo's GitHub integration files each release as a new version under one
+concept record, so the citation never changes between releases. The release workflow's test job runs
+this suite before anything is published. stdlib only; runs under unittest and pytest.
 """
 import json
 import pathlib
@@ -12,20 +11,18 @@ import unittest
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 CONCEPT_DOI = "10.5281/zenodo.23459402"
-NO_DOI = "no concept DOI yet (set CONCEPT_DOI after the first Zenodo archive)"
 
 
 class ReleaseMetadataTests(unittest.TestCase):
-    @unittest.skipIf(CONCEPT_DOI is None, NO_DOI)
     def test_concept_doi_filled(self):
-        self.assertRegex(CONCEPT_DOI, r"^10\.5281/zenodo\.\d+$", "set CONCEPT_DOI to the repo's concept DOI")
+        self.assertRegex(str(CONCEPT_DOI), r"^10\.5281/zenodo\.\d+$", "set CONCEPT_DOI to the repo's concept DOI")
 
-    @unittest.skipIf(CONCEPT_DOI is None, NO_DOI)
     def test_citation_cites_the_concept_doi(self):
         text = (REPO / "CITATION.cff").read_text(encoding="utf-8")
         self.assertEqual(re.findall(r"(?m)^doi:\s*(\S+)\s*$", text), [CONCEPT_DOI])
+        # The identifiers list must not name another record, such as a single version.
+        self.assertEqual(set(re.findall(r"10\.5281/zenodo\.\d+", text)), {CONCEPT_DOI})
 
-    @unittest.skipIf(CONCEPT_DOI is None, NO_DOI)
     def test_readme_uses_only_the_concept_doi(self):
         text = (REPO / "README.md").read_text(encoding="utf-8")
         self.assertIn(f"doi.org/{CONCEPT_DOI}", text)
