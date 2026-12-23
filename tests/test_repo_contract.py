@@ -27,37 +27,21 @@ def read(path):
     return (REPO / path).read_text(encoding="utf-8")
 
 
-def frontmatter(text):
-    """Parse the small YAML subset SKILL.md uses. Raise ValueError on anything YAML would reject."""
-    match = re.match(r"---\n(.*?)\n---\n", text, re.S)
-    if not match:
-        raise ValueError("no frontmatter block at the top of the file")
-    fields, lines = {}, match.group(1).split("\n")
-    while lines:
-        line = lines.pop(0)
-        key, sep, value = line.partition(":")
-        value = value.strip()
-        if not sep or not re.fullmatch(r"[A-Za-z][\w-]*", key):
-            raise ValueError(f"not a 'key: value' line: {line!r}")
-        if re.fullmatch(r"[>|][+-]?", value):
-            block = []
-            while lines and (not lines[0] or lines[0].startswith(" ")):
-                block.append(lines.pop(0).strip())
-            value = " ".join(block).strip()
-        elif value.startswith("'"):
-            if not re.fullmatch(r"'(?:[^']|'')*'", value):
-                raise ValueError(f"{key}: bad single quotes")
-            value = value[1:-1].replace("''", "'")
-        elif value.startswith('"'):
-            value = json.loads(value)
-        elif ": " in value or " #" in value or value[:1] in tuple("[]{}&*!|>%@`,"):
-            raise ValueError(f"{key}: the value needs quotes")
-        fields[key] = value
-    return fields
+def frontmatter(field):
+    """Read one SKILL.md frontmatter value. Raise ValueError if YAML could not load it."""
+    block = read(SKILL / "SKILL.md").partition("\n---\n")[0]
+    value = re.search(rf"(?m)^{field}: *(.*(?:\n +.*)*)", block).group(1)
+    for style in (r"'((?:[^']|'')*)'", r'"((?:[^"\\]|\\.)*)"', r"[>|][+-]?\n(.*)"):
+        match = re.fullmatch(style + r"(?:\s+#.*)?", value, re.S)
+        if match:
+            return match.group(1).strip()
+    if value[:1] in ("", "'", '"') or re.search(r":(?:\s|$)", value):
+        raise ValueError(f"{field}: the value has broken quotes or needs quotes")
+    return value.partition(" #")[0].strip()
 
 
 def mode_names():
-    return [m.lower() for m in re.findall(r"(?m)^## (\S+) mode\b", read(SKILL / "SKILL.md"))]
+    return [m.lower() for m in re.findall(r"(?m)^## (.+?) mode\b", read(SKILL / "SKILL.md"))]
 
 
 class ReleaseVersionTests(unittest.TestCase):
@@ -78,14 +62,14 @@ class SkillFileTests(unittest.TestCase):
         self.text = read(SKILL / "SKILL.md")
 
     def test_frontmatter_is_valid(self):
-        fields = frontmatter(self.text)
-        self.assertEqual(fields["name"], SKILL.name)
+        self.assertTrue(self.text.startswith("---\n"))
+        self.assertEqual(frontmatter("name"), SKILL.name)
         # The Agent Skills specification allows 1024 characters. Claude Code cuts the text at 1536.
-        self.assertTrue(0 < len(fields["description"]) <= 1024, len(fields["description"]))
+        self.assertTrue(0 < len(frontmatter("description")) <= 1024, len(frontmatter("description")))
 
     def test_version_has_a_history_entry(self):
         history = re.findall(r"(?m)^- \*\*v([\d.]+)\*\*", self.text.partition("\n## Version history")[2])
-        self.assertEqual(frontmatter(self.text)["version"], history[0])
+        self.assertEqual(frontmatter("version"), history[0])
 
     def test_files_it_names_exist(self):
         names = set(re.findall(r"(?<![\w/.-])(?:scripts|tests|references)/[\w./-]*\w", self.text))
@@ -99,7 +83,11 @@ class SkillFileTests(unittest.TestCase):
             with self.subTest(script=name):
                 code = re.sub(r"(?m)^\s*#.*$", "", read(SKILL / "scripts" / name))
                 used = set(re.findall(r"\bexit (\d+)", code)) | {"0"}
-                self.assertEqual(set(re.findall(r"(?:^|[,;])\s*(\d+) ", codes)), used)
+                stated = set(re.findall(r"(?:^|[,;])\s*(\d+) ", codes))
+                # Under "set -e" a failed command ends the script with 1, with no "exit 1" to find.
+                implied = {"1"} if re.search(r"(?m)^set -\w*e", code) else set()
+                self.assertLessEqual(used, stated, "undocumented exit code")
+                self.assertLessEqual(stated, used | implied, "documented exit code the script lacks")
 
 
 class IndexTests(unittest.TestCase):
@@ -110,7 +98,7 @@ class IndexTests(unittest.TestCase):
 
     def test_every_mode_is_named_in_every_index(self):
         self.assertTrue(mode_names())
-        self.assert_names_every_mode("SKILL.md description", frontmatter(read(SKILL / "SKILL.md"))["description"])
+        self.assert_names_every_mode("SKILL.md description", frontmatter("description"))
         self.assert_names_every_mode("llms.txt summary", re.search(r"(?m)^> .*$", read("llms.txt")).group())
         cells = [c.strip(" *`") for row in re.findall(r"(?m)^\|.*$", read("README.md")) for c in row.split("|")]
         self.assertLessEqual(set(mode_names()), {c.lower() for c in cells}, "README.md usage table")
@@ -123,7 +111,7 @@ class IndexTests(unittest.TestCase):
     @unittest.skipIf(IS_ARCHIVE, "a release archive has no marketplace.json")
     def test_readme_install_command_finds_the_plugin(self):
         market = json.loads(read(".claude-plugin/marketplace.json"))
-        plugin, name = re.search(r"claude plugin install ([\w-]+)@([\w-]+)", read("README.md")).groups()
+        plugin, name = re.search(r"claude plugin install .*?([\w-]+)@([\w-]+)", read("README.md")).groups()
         self.assertEqual(name, market["name"])
         source = {p["name"]: p["source"] for p in market["plugins"]}[plugin]
         self.assertTrue((REPO / source / "skills" / "sync-me").samefile(SKILL))
@@ -180,11 +168,13 @@ class SmokeLayoutTests(unittest.TestCase):
         skills = {"repo": SKILL, "manual copy": root / "home" / ".claude" / "skills" / "sync-me"}
         shutil.copytree(SKILL, skills["manual copy"])
 
-        for version in ("installed", "installed, no hooks.json"):
-            plugin = root / "plugins" / "cache" / "sync-me" / "sync-me" / version
-            shutil.copytree(PLUGIN, plugin)  # like Claude Code, copies the symlinked skill as real files
-            skills[version] = plugin / "skills" / "sync-me"
-        (plugin / "hooks" / "hooks.json").unlink()
+        for place in ("cache/sync-me/sync-me/1", "synced/id/sync-me"):
+            for state in ("good", "broken"):
+                plugin = root / state / "plugins" / place
+                shutil.copytree(PLUGIN, plugin)  # like Claude Code, copies the symlinked skill as real files
+                skills[f"{place}, {state}"] = plugin / "skills" / "sync-me"
+        (root / "broken" / "plugins" / "cache/sync-me/sync-me/1" / "hooks" / "hooks.json").unlink()
+        (root / "broken" / "plugins" / "synced/id/sync-me" / "hooks" / "hooks.json").write_text("")
 
         for tree in ("source, lost quote", "source, no plugin"):
             shutil.copytree(SKILL, root / tree / "skills" / "sync-me")
@@ -217,8 +207,10 @@ class SmokeLayoutTests(unittest.TestCase):
         self.assert_smoke("manual copy", 0, "SKIP")
 
     def test_installed_plugin_checks_its_own_wiring(self):
-        self.assert_smoke("installed", 0, "PASS")
-        self.assert_smoke("installed, no hooks.json", 1, "FAIL")
+        for place in ("cache/sync-me/sync-me/1", "synced/id/sync-me"):
+            with self.subTest(place=place):
+                self.assert_smoke(f"{place}, good", 0, "PASS")
+                self.assert_smoke(f"{place}, broken", 1, "FAIL")
 
     def test_source_tree_fails_on_broken_wiring(self):
         self.assert_smoke("source, lost quote", 1, "FAIL")
