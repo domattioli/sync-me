@@ -151,9 +151,9 @@ scripts/validate_runbook.sh <runbook.json>            # lint a pre-authored walk
 scripts/decide_stop_hook.sh < stop-hook.json          # Stop hook; always exits 0
 ```
 
-`notes_path.sh` exit codes: 0 ok, 2 usage error, 4 no config yet (ask the user). The config holds one `key=value` per line: `notes_root=...` and, when set, `decide_hook=on|off`.
+`notes_path.sh` exit codes: 0 ok; 1 the config could not be written, or another system error; 2 usage error, or a `notes_root` in the config that is neither `local` nor an absolute path; 4 no config yet (ask the user). The config holds one `key=value` per line: `notes_root=...` and, when set, `decide_hook=on|off`.
 
-`validate_runbook.sh` exit codes: 0 valid; 1 schema error (missing field, empty failures, `order_critical` without `order_note`, duplicate id); 2 usage error (no arg, missing file, no `jq`, invalid JSON); 3 blocked, a step contains a real-looking secret (takes priority).
+`validate_runbook.sh` exit codes: 0 valid; 1 schema error (missing field, missing runbook title, wrong type, empty failures, `order_critical` without `order_note`, duplicate id); 2 usage error (no arg, missing file, no `jq`, invalid JSON, an empty file, several JSON documents) or a secret scan that could not run; 3 blocked, the runbook text contains a real-looking secret (takes priority over 1). The scan covers the whole runbook, not only the steps.
 
 Runbook schema: `{"title": str, "steps": [{"id": int, "title": str, "instruction": str, "order_critical": bool, "order_note": str, "success": {"label": str, "assert": str}, "failures": [{"label": str, "diagnosis_hint": str}]}]}`. `order_note` is required when `order_critical` is true.
 
