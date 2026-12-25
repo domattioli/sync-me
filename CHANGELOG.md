@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-Skill version 3.2.1.
+Skill version 3.2.2.
 
 - Frontmatter description trimmed from 211 to 67 words. Modes, core triggers and legacy aliases kept.
 

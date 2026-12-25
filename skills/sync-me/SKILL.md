@@ -1,6 +1,6 @@
 ---
 name: sync-me
-version: "3.2.1"
+version: "3.2.2"
 benchmark: operator_round_trips_to_success
 argument-hint: "What lost you, should I catch you up, walk you through a task, or help you decide?"
 description: 'Interactive, grill-style teaching session, four modes. UNSTICK (alias "explain"): explains the point that lost you. CATCH-UP: rebuilds a missed session, then teaches it. WALK: guides a task only you can do, one verified step at a time. DECIDE: asks pending decisions via AskUserQuestion (Stop hook off by default). Triggers "sync me", "teach me", "lost me", "catch me up", "walk me through", "help me decide", legacy "teach-me", "machine-teaching".'
@@ -178,6 +178,7 @@ Runbook schema: `{"title": str, "steps": [{"id": int, "title": str, "instruction
 
 ## Version history
 
+- **v3.2.2** (2026-12-25): bundled scripts fixed. The decide hook works on jq 1.5 and 1.6 and finds the turn start in long transcripts, the runbook linter scans every field for secrets, and the notes config parser is stricter.
 - **v3.2.1** (2026-12-12): frontmatter description trimmed from 211 to 67 words; mode names, core triggers and legacy aliases kept.
 - **v3.2.0** (2026-11-12): decide mode added as the fourth mode, with an optional Stop hook (off by default) that runs it when a reply leaves decisions in prose.
 - **v3.1.0** (2026-10-28): operator rule: always interactive, questions only through `AskUserQuestion`, never prose.
