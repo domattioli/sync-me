@@ -25,3 +25,4 @@ Decide mode: in session transcripts, find each agent reply that leaves one or mo
 | v3.2.0 | 2026-11-12 | not measured | Decide mode and the optional Stop hook added. Smoke suite now runs 26 checks, including 11 decide-hook cases on synthetic transcripts, 1 plugin wiring check and 2 new notes-config cases. |
 | v3.2.2 | 2026-12-25 | not measured | Script fixes: decide hook, runbook linter and notes config. Walk mode states the option and header limits. Smoke suite now runs 108 checks. |
 | v3.2.3 | 2026-12-26 | not measured | The decide hook ignores text that says no decision waits. Smoke suite now runs 121 checks. |
+| v3.3.0 | 2026-12-26 | not measured | Git worktrees share the config of the main checkout. Smoke suite now runs 127 checks. |

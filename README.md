@@ -65,7 +65,7 @@ Unstick, catch-up and decide sessions write a dated note and read earlier notes 
 - **Local (default):** `<repo>/.sync-me/`.
 - **Central:** a folder you choose. Notes for each repo go to `<folder>/<repo>/`. The path must be absolute. The script refuses a relative path, or `~/notes` written in the config file, with exit code 2.
 
-The answer is saved as one line (`notes_root=local` or `notes_root=/abs/path`) in `<repo>/.sync-me/config`. If that file is missing or has no `notes_root` line, `~/.config/sync-me/config` applies, so one line there sets a central store for every repo. Teaching preferences ("skip analogies", "shorter") are kept in `NOTES.md` at the notes root. To change the choice, run one of these from inside the repo you want to configure:
+The answer is saved as one line (`notes_root=local` or `notes_root=/abs/path`) in `<repo>/.sync-me/config`. If that file is missing or has no `notes_root` line, `~/.config/sync-me/config` applies, so one line there sets a central store for every repo. In a linked git worktree that has no `.sync-me/config` of its own, `<repo>` is the main checkout, so all worktrees share one setting and one notes folder. Teaching preferences ("skip analogies", "shorter") are kept in `NOTES.md` at the notes root. To change the choice, run one of these from inside the repo you want to configure:
 
 ```
 bash ~/.claude/plugins/marketplaces/sync-me/skills/sync-me/scripts/notes_path.sh --set local
@@ -114,7 +114,7 @@ The recall check and the prior-note read adapt ideas from mattpocock/skills `tea
 
 ## 5. Benchmarks
 
-The target metric is `operator_round_trips_to_success`: turn pairs per walk step until success is confirmed. It has not been measured yet; `skills/sync-me/tests/benchmark.md` holds the protocol. Decide mode's metric is `extra_turns_to_first_decision`: user turns between a reply that holds decisions and the first decision answered. A hand-classified pre-release sample from one user's sessions found 5 of 28 such replies answered with no extra turn; the benchmark file states the limits of that sample. The smoke suite (`bash skills/sync-me/tests/smoke.sh`) runs 121 deterministic checks: 42 runbook-linter cases, 24 notes-config cases, 52 decide-hook cases on synthetic transcripts, 1 check that the plugin wires the hook, and 2 checks on SKILL.md.
+The target metric is `operator_round_trips_to_success`: turn pairs per walk step until success is confirmed. It has not been measured yet; `skills/sync-me/tests/benchmark.md` holds the protocol. Decide mode's metric is `extra_turns_to_first_decision`: user turns between a reply that holds decisions and the first decision answered. A hand-classified pre-release sample from one user's sessions found 5 of 28 such replies answered with no extra turn; the benchmark file states the limits of that sample. The smoke suite (`bash skills/sync-me/tests/smoke.sh`) runs 127 deterministic checks: 42 runbook-linter cases, 30 notes-config cases, 52 decide-hook cases on synthetic transcripts, 1 check that the plugin wires the hook, and 2 checks on SKILL.md.
 
 ## 6. Limitations
 
