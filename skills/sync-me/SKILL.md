@@ -1,6 +1,6 @@
 ---
 name: sync-me
-version: "3.2.3"
+version: "3.3.0"
 benchmark: operator_round_trips_to_success
 argument-hint: "What lost you, should I catch you up, walk you through a task, or help you decide?"
 description: 'Interactive, grill-style teaching session, four modes. UNSTICK (alias "explain"): explains the point that lost you. CATCH-UP: rebuilds a missed session, then teaches it. WALK: guides a task only you can do, one verified step at a time. DECIDE: asks pending decisions via AskUserQuestion (Stop hook off by default). Triggers "sync me", "teach me", "lost me", "catch me up", "walk me through", "help me decide", legacy "teach-me", "machine-teaching".'
@@ -26,7 +26,7 @@ On first use in a repo, run `scripts/notes_path.sh`.
 - Exit 0: it prints the notes directory. Use it.
 - Exit 4 (no config yet): ask the user once with `AskUserQuestion`. Options: "Local `.sync-me/` in this repo (Recommended)" and "A central folder I choose" (the user types an absolute path in Other). Then run `scripts/notes_path.sh --set local` or `scripts/notes_path.sh --set <path>`. Never ask again in that repo.
 
-The answer is stored as one line, `notes_root=local` or `notes_root=<path>`, in `<repo>/.sync-me/config`. When that file is missing or has no `notes_root` line, a user-wide `~/.config/sync-me/config` (same format) applies. Local notes go to `<repo>/.sync-me/`; central notes go to `<path>/<repo>/`. The preferences file `NOTES.md` sits at the notes root (`scripts/notes_path.sh --root`). Below, `<notes>` means the notes directory and `<root>` the notes root.
+The answer is stored as one line, `notes_root=local` or `notes_root=<path>`, in `<repo>/.sync-me/config`. When that file is missing or has no `notes_root` line, a user-wide `~/.config/sync-me/config` (same format) applies. Local notes go to `<repo>/.sync-me/`; central notes go to `<path>/<repo>/`. In a linked git worktree that has no `.sync-me/config` of its own, `<repo>` is the main checkout, so all worktrees share one setting and one notes folder. The preferences file `NOTES.md` sits at the notes root (`scripts/notes_path.sh --root`). Below, `<notes>` means the notes directory and `<root>` the notes root.
 
 ## Writing rules (all modes)
 
@@ -178,6 +178,7 @@ Runbook schema: `{"title": str, "steps": [{"id": int, "title": str, "instruction
 
 ## Version history
 
+- **v3.3.0** (2026-12-26): git worktrees share the notes setting, the notes folder and the decide hook setting of the main checkout.
 - **v3.2.3** (2026-12-26): the decide hook stays silent on a line that says no decision waits, such as "There are no decisions for you right now."
 - **v3.2.2** (2026-12-25): bundled scripts fixed. The decide hook works on jq 1.5 and 1.6 and finds the turn start in long transcripts, the runbook linter scans every field for secrets, and the notes config parser is stricter. Walk mode states the option and header limits of `AskUserQuestion`.
 - **v3.2.1** (2026-12-12): frontmatter description trimmed from 211 to 67 words; mode names, core triggers and legacy aliases kept.

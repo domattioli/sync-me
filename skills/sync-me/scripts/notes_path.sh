@@ -13,6 +13,9 @@
 # Config lookup order (first hit wins):
 #   1. <repo>/.sync-me/config
 #   2. ${SYNC_ME_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/sync-me/config}
+# <repo> is the git root. In a linked git worktree with no .sync-me/config of its
+# own, it is the main checkout, so worktrees share one setting and one notes
+# folder. SYNC_ME_REPO, when set, is used as it is.
 # Config format: one key=value per line.
 #   notes_root=local | notes_root=<absolute path>
 #   decide_hook=on | decide_hook=off   (missing means off)
@@ -23,7 +26,20 @@
 # local nor an absolute path; 4 no config yet (ask the user, then --set).
 set -euo pipefail
 
-REPO_DIR="${SYNC_ME_REPO:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
+# main_checkout <dir>: in a linked git worktree with no config of its own, print
+# the main checkout, so that all worktrees share its setting. Else print <dir>.
+main_checkout() {
+    local dir="$1" main
+    if [[ ! -e "$dir/.sync-me/config" ]] \
+        && [[ "$(git -C "$dir" rev-parse --git-dir 2>/dev/null)" != "$(git -C "$dir" rev-parse --git-common-dir 2>/dev/null)" ]]; then
+        main="$(git -C "$dir" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
+        # A bare repo or a submodule has no .git there: keep the worktree.
+        if [[ -n "$main" && -e "$main/.git" ]]; then dir="$main"; fi
+    fi
+    printf '%s\n' "$dir"
+}
+
+REPO_DIR="${SYNC_ME_REPO:-$(main_checkout "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")}"
 # Only SYNC_ME_REPO can be relative; "." or ".." would give a bogus <repo> name.
 if [[ -n "${SYNC_ME_REPO:-}" && "$REPO_DIR" != /* ]]; then
     REPO_DIR="$(CDPATH='' cd -- "$REPO_DIR" && pwd)"

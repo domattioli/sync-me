@@ -244,6 +244,34 @@ out="$(unset SYNC_ME_REPO GIT_DIR GIT_WORK_TREE
         && "$NOTES" --set local > /dev/null 2>&1 && "$NOTES" 2>/dev/null)"
 [[ "$out" == "$(cd "$SANDBOX/git repo" && pwd -P)/.sync-me" ]] && met=0 || met=1
 check "run from a subdirectory resolves to the git repo root" 0 "$met"
+
+# Linked worktrees share the setting of the main checkout.
+wt_out="$(unset SYNC_ME_REPO GIT_DIR GIT_WORK_TREE; rm -f "$SANDBOX/user-config"
+    main="$SANDBOX/main repo"; wt="$SANDBOX/linked wt"
+    git init -q "$main" && cd "$main" \
+        && git -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m x \
+        && git worktree add -q "$wt" -b wt > /dev/null 2>&1 && mkdir "$wt/sub" || exit 1
+    main="$(pwd -P)"; cd "$wt/sub" || exit 1; wt="$(cd .. && pwd -P)"
+    [[ "$("$NOTES" --set local)" == "saved: $main/.sync-me/config" && ! -e "$wt/.sync-me" ]] && echo set
+    [[ "$("$NOTES")" == "$main/.sync-me" ]] && echo local
+    echo "notes_root=$SANDBOX/central" > "$main/.sync-me/config"
+    [[ "$("$NOTES")" == "$SANDBOX/central/main repo" ]] && echo central
+    echo "decide_hook=on" >> "$main/.sync-me/config"
+    jq -cn '{type: "assistant", message: {content: [{type: "text", text: "Your calls:"}]}}' > "$SANDBOX/wt.jsonl"
+    [[ "$(jq -cn --arg t "$SANDBOX/wt.jsonl" --arg c "$wt/sub" '{transcript_path: $t, cwd: $c}' \
+        | env -u AGENTS_INC_WORKER -u SYNC_ME_DECIDE_HOOK bash "${HERE}/../scripts/decide_stop_hook.sh")" == *'"block"'* ]] && echo hook
+    mkdir "$wt/.sync-me" && echo "notes_root=local" > "$wt/.sync-me/config"
+    [[ "$("$NOTES")" == "$wt/.sync-me" ]] && echo own
+    git clone -q --bare "$main" "$SANDBOX/bare.git" 2> /dev/null && cd "$SANDBOX/bare.git" \
+        && git worktree add -q "$SANDBOX/bare wt" -b bare-wt > /dev/null 2>&1 && cd "$SANDBOX/bare wt" || exit 1
+    [[ "$("$NOTES" --set local)" == "saved: $(pwd -P)/.sync-me/config" ]] && echo bare)"
+wt_check() { grep -qx "$2" <<< "$wt_out"; check "$1" 0 "$?"; }
+wt_check "--set in a linked worktree saves in the main checkout" set
+wt_check "linked worktree uses the local notes of the main checkout" local
+wt_check "linked worktree uses the main repo name in a central store" central
+wt_check "decide hook reads the main checkout's config from a linked worktree" hook
+wt_check "a worktree's own config wins over the main checkout" own
+wt_check "worktree of a bare repo keeps its own config" bare
 rm -rf "$SANDBOX"
 unset SYNC_ME_REPO SYNC_ME_CONFIG
 

@@ -10,7 +10,8 @@
 #   a line decide_hook=on in the sync-me config:
 #     1. <repo>/.sync-me/config
 #     2. ${SYNC_ME_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/sync-me/config}
-#   The first file with a decide_hook line wins. Set it with
+#   In a linked git worktree with no config of its own, <repo> is the main
+#   checkout. The first file with a decide_hook line wins. Set it with
 #   notes_path.sh --hook on|off [--user].
 #
 # Input: the Stop hook JSON on stdin (transcript_path, stop_hook_active, cwd).
@@ -36,6 +37,19 @@ QITEM_RE='^\s*(?:[-*+]\s+|\d+[.)]\s+).*\?\s*(?:\*\*|__)?\s*$'
 NONE_RE='\b(?:no|zero|(?:not|never|without|(?:do|does|did|is|are)n.t)(?:\s+(?:need|have|see))?\s+any)\s+(?:(?:more|other|further|new|open|pending|remaining)\s+)*(?:decisions?|rulings?|calls?|answers?|sign-?offs?|questions?)\s+(?:for|from)\s+you\b|\b(?:nothing|none)\b[^.,;:!?]{0,60}\b(?:needs?|(?:is\s+)?waiting\s+(?:for|on))\s+(?:your\s+(?:decision|ruling|call|sign-?off|answer|input|approval|go-?ahead)|you)\b|^[^:?.,]*\b(?:decisions?|rulings?|calls?|questions?|decide|you)\b[^:?.,]{0,30}:\s*(?:\*\*|__)?\s*(?:none|nothing)(?:\s+(?:right\s+now|for\s+now|now|yet|today|at\s+the\s+moment))?\s*[.!]?\s*(?:\*\*|__)?\s*$'
 
 REASON='sync-me decide hook: your last reply leaves decisions for the user in prose, and this turn made no AskUserQuestion call. Before you stop, run the sync-me skill in decide mode. List each pending decision. If several hang on one that was never stated, ask that one first. Ask each decision through AskUserQuestion, one per call, recommended option first, with what happens next and what each option costs. If the reply holds no decision for the user, say so in one line and stop.'
+
+# main_checkout <dir>: in a linked git worktree with no config of its own, print
+# the main checkout, so that all worktrees share its setting. Else print <dir>.
+main_checkout() {
+    local dir="$1" main
+    if [[ ! -e "$dir/.sync-me/config" ]] \
+        && [[ "$(git -C "$dir" rev-parse --git-dir 2>/dev/null)" != "$(git -C "$dir" rev-parse --git-common-dir 2>/dev/null)" ]]; then
+        main="$(git -C "$dir" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
+        # A bare repo or a submodule has no .git there: keep the worktree.
+        if [[ -n "$main" && -e "$main/.git" ]]; then dir="$main"; fi
+    fi
+    printf '%s\n' "$dir"
+}
 
 config_value() {
     # Print the decide_hook value from the first config file that has one.
@@ -65,7 +79,7 @@ main() {
     else
         cwd="$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)"
         [[ -n "$cwd" && -d "$cwd" ]] || cwd="$PWD"
-        repo="${SYNC_ME_REPO:-$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$cwd")}"
+        repo="${SYNC_ME_REPO:-$(main_checkout "$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$cwd")")}"
         enabled="$(config_value "$repo" || true)"
     fi
     [[ "$enabled" == "on" ]] || return 0
