@@ -31,6 +31,10 @@ PHRASE_RE='\bi\s+need\s+(?:(?:one|two|three|four|five|six|\d+|a\s+few|several|so
 # A list item that ends with a question mark. Two or more of them fire.
 QITEM_RE='^\s*(?:[-*+]\s+|\d+[.)]\s+).*\?\s*(?:\*\*|__)?\s*$'
 
+# Text that says no decision waits. It is removed before the match, so a real
+# decision on the same line still fires.
+NONE_RE='\b(?:no|zero|(?:not|never|without|(?:do|does|did|is|are)n.t)(?:\s+(?:need|have|see))?\s+any)\s+(?:(?:more|other|further|new|open|pending|remaining)\s+)*(?:decisions?|rulings?|calls?|answers?|sign-?offs?|questions?)\s+(?:for|from)\s+you\b|\b(?:nothing|none)\b[^.,;:!?]{0,60}\b(?:needs?|(?:is\s+)?waiting\s+(?:for|on))\s+(?:your\s+(?:decision|ruling|call|sign-?off|answer|input|approval|go-?ahead)|you)\b|^[^:?.,]*\b(?:decisions?|rulings?|calls?|questions?|decide|you)\b[^:?.,]{0,30}:\s*(?:\*\*|__)?\s*(?:none|nothing)(?:\s+(?:right\s+now|for\s+now|now|yet|today|at\s+the\s+moment))?\s*[.!]?\s*(?:\*\*|__)?\s*$'
+
 REASON='sync-me decide hook: your last reply leaves decisions for the user in prose, and this turn made no AskUserQuestion call. Before you stop, run the sync-me skill in decide mode. List each pending decision. If several hang on one that was never stated, ask that one first. Ask each decision through AskUserQuestion, one per call, recommended option first, with what happens next and what each option costs. If the reply holds no decision for the user, say so in one line and stop.'
 
 config_value() {
@@ -102,7 +106,7 @@ main() {
     # $open is a line that opens a fence, alone or as the first line of a list
     # item; ```x``` on one line is inline code. A fence closes on a line that
     # holds only its own character, at least as many as opened it.
-    printf '%s' "$text" | jq -R -s -e --arg lead "$LABEL_RE" --arg phrase "$PHRASE_RE" --arg qitem "$QITEM_RE" '
+    printf '%s' "$text" | jq -R -s -e --arg lead "$LABEL_RE" --arg phrase "$PHRASE_RE" --arg qitem "$QITEM_RE" --arg none "$NONE_RE" '
         "^\\s*(?:(?:[-*+]|\\d+[.)])\\s+)*(?<fence>`{3,}(?=[^`]*$)|~{3,})" as $open
         | split("\n")
         | reduce .[] as $l ({fence: "", out: []};
@@ -110,7 +114,7 @@ main() {
                 .fence as $f | if ($l | test("^\\s*" + $f + "+\\s*$")) then .fence = "" else . end
             elif ($l | test($open)) then .fence = ($l | capture($open).fence)
             elif ($l | test("^\\s*>")) then .
-            else .out += [$l | gsub("(`+)(?!`).*?[^`]\\1(?!`)"; "") | gsub("\"[^\"]{0,120}\""; "") | gsub("“[^”]{0,120}”"; "")]
+            else .out += [$l | gsub("(`+)(?!`).*?[^`]\\1(?!`)"; "") | gsub("\"[^\"]{0,120}\""; "") | gsub("“[^”]{0,120}”"; "") | gsub($none; ""; "i")]
             end)
         | .out
         | (map(select(test($lead; "i") or test($phrase; "i"))) | length > 0)

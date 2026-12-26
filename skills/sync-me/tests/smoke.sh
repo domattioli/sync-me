@@ -321,6 +321,16 @@ for lead in "Decide:" "Decisions for you" "The merge is on hold until you rule o
     says_fires "$lead"; check "hook fires on '$lead'" 0 "$?"
 done
 says_fires $'- Merge now?\n- Tag now?'; check "hook fires on two list items that end with '?'" 0 "$?"
+for none in "There are no decisions for you right now." "I do not need any decisions from you." "I don’t need any more answers from you." \
+            "Nothing here needs your sign-off." "Nothing is waiting on you." "**Decisions for you:** none" "Your calls: none right now."; do
+    says_silent "$none"; check "hook silent on '$none'" 0 "$?"
+done
+for some in "There are no decisions for you on the name, but I need your ruling on the date." "No decisions for you today. Which do you want?" \
+            "Decisions for you: none on the name, one on the date." "Nothing merges until you approve." \
+            "The merge is waiting on you. Blockers: none." \
+            "There is no plan B, so I need three decisions from you."; do
+    says_fires "$some"; check "hook fires on '$some'" 0 "$?"
+done
 says_silent 'It fires on "Which do you want?" and “Your calls:”.'; check "hook silent on text in quotation marks" 0 "$?"
 says_silent 'It fires on ``Which do you want?`` too.'; check "hook silent on code in double backticks" 0 "$?"
 

@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-Skill version 3.2.2.
+Skill version 3.2.3.
 
 - Frontmatter description trimmed from 211 to 67 words. Modes, core triggers and legacy aliases kept.
 
@@ -11,9 +11,10 @@ Skill version 3.2.2.
 - Every question goes through `AskUserQuestion`, never prose (skill version 3.1.0).
 - `notes_path.sh --set` now keeps other config lines instead of overwriting the file.
 - Mode boundaries stated: unstick is one point, catch-up is the whole thread, decide is a question the user follows but cannot answer.
-- Decide benchmark metric and a pre-release baseline; smoke suite grows from 12 to 108 checks.
+- Decide benchmark metric and a pre-release baseline; smoke suite grows from 12 to 121 checks.
 - Fixed: the decide hook works on jq 1.5 and 1.6. It never fired there before.
 - Fixed: the decide hook finds the start of the turn in long transcripts. It no longer takes injected text, compaction summaries or subagent messages for a user prompt. It reads code fences correctly.
+- Fixed: the decide hook stays silent on a line that says no decision waits, such as "There are no decisions for you right now."
 - Fixed: `validate_runbook.sh` scans the whole runbook for secrets, not only some step fields. It knows newer Anthropic, OpenAI, GitHub and AWS key shapes. If the scan cannot run, it exits 2 and does not report the runbook as valid.
 - Stricter: `validate_runbook.sh` now rejects a runbook without a title, a file with several JSON documents, an `id` that is not an integer, and an `order_critical` or `order_note` of the wrong type. An empty file now exits 2, not 1.
 - Fixed: `notes_path.sh` reads a config with Windows line endings or trailing whitespace. A failed write keeps the other config lines.

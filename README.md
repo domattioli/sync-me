@@ -114,7 +114,7 @@ The recall check and the prior-note read adapt ideas from mattpocock/skills `tea
 
 ## 5. Benchmarks
 
-The target metric is `operator_round_trips_to_success`: turn pairs per walk step until success is confirmed. It has not been measured yet; `skills/sync-me/tests/benchmark.md` holds the protocol. Decide mode's metric is `extra_turns_to_first_decision`: user turns between a reply that holds decisions and the first decision answered. A hand-classified pre-release sample from one user's sessions found 5 of 28 such replies answered with no extra turn; the benchmark file states the limits of that sample. The smoke suite (`bash skills/sync-me/tests/smoke.sh`) runs 108 deterministic checks: 42 runbook-linter cases, 24 notes-config cases, 39 decide-hook cases on synthetic transcripts, 1 check that the plugin wires the hook, and 2 checks on SKILL.md.
+The target metric is `operator_round_trips_to_success`: turn pairs per walk step until success is confirmed. It has not been measured yet; `skills/sync-me/tests/benchmark.md` holds the protocol. Decide mode's metric is `extra_turns_to_first_decision`: user turns between a reply that holds decisions and the first decision answered. A hand-classified pre-release sample from one user's sessions found 5 of 28 such replies answered with no extra turn; the benchmark file states the limits of that sample. The smoke suite (`bash skills/sync-me/tests/smoke.sh`) runs 121 deterministic checks: 42 runbook-linter cases, 24 notes-config cases, 52 decide-hook cases on synthetic transcripts, 1 check that the plugin wires the hook, and 2 checks on SKILL.md.
 
 ## 6. Limitations
 
