@@ -2,15 +2,24 @@
 
 ## [Unreleased]
 
-Skill version 3.2.1.
+Skill version 3.2.2.
 
-- Frontmatter description trimmed from 211 to about 60 words. Modes, core triggers and legacy aliases kept.
+- Frontmatter description trimmed from 211 to 67 words. Modes, core triggers and legacy aliases kept.
 
 - Decide mode, the fourth mode: pulls the decisions waiting on the user out of the agent's reply, asks the root decision first, then asks each one through `AskUserQuestion` with a recommendation, what each option leads to and costs, and an "Explain this first" option.
 - Optional Stop hook `scripts/decide_stop_hook.sh`, wired in the plugin and off by default. It blocks the stop once when a reply leaves decisions in prose without an `AskUserQuestion` call. Turn it on with `notes_path.sh --hook on` or a `decide_hook=on` config line.
+- Every question goes through `AskUserQuestion`, never prose (skill version 3.1.0).
 - `notes_path.sh --set` now keeps other config lines instead of overwriting the file.
 - Mode boundaries stated: unstick is one point, catch-up is the whole thread, decide is a question the user follows but cannot answer.
-- Decide benchmark metric and a pre-release baseline; smoke suite grows from 12 to 26 checks.
+- Decide benchmark metric and a pre-release baseline; smoke suite grows from 12 to 108 checks.
+- Fixed: the decide hook works on jq 1.5 and 1.6. It never fired there before.
+- Fixed: the decide hook finds the start of the turn in long transcripts. It no longer takes injected text, compaction summaries or subagent messages for a user prompt. It reads code fences correctly.
+- Fixed: `validate_runbook.sh` scans the whole runbook for secrets, not only some step fields. It knows newer Anthropic, OpenAI, GitHub and AWS key shapes. If the scan cannot run, it exits 2 and does not report the runbook as valid.
+- Stricter: `validate_runbook.sh` now rejects a runbook without a title, a file with several JSON documents, an `id` that is not an integer, and an `order_critical` or `order_note` of the wrong type. An empty file now exits 2, not 1.
+- Fixed: `notes_path.sh` reads a config with Windows line endings or trailing whitespace. A failed write keeps the other config lines.
+- Stricter: `notes_path.sh` now refuses a `notes_root` in the config that is neither `local` nor an absolute path, such as `notes` or `~/notes`. It also refuses extra arguments after `--root`, and a central path that ends in whitespace or contains a line break.
+- Walk mode text matches the limits of `AskUserQuestion`: at most 3 failure options, and a retry is named in the question text, not in the 12-character header.
+- Fixed: the README commands for the notes location and the decide hook now work from your own repo.
 
 ## [1.0.0] - 2026-10-18
 

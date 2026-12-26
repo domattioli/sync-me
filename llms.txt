@@ -6,7 +6,7 @@
 
 - [README](README.md): motivation, installation, usage, notes location, method, limitations.
 - [SKILL.md](skills/sync-me/SKILL.md): the complete specification.
-- [AGENTS.md](AGENTS.md): instructions for a coding agent working on this repo.
+- [AGENTS.md](https://github.com/domattioli/sync-me/blob/main/AGENTS.md): instructions for a coding agent working on this repo.
 
 ## Reference
 

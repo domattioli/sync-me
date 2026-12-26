@@ -86,11 +86,12 @@ jobs:
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TITLE: ${{ vars.RELEASE_TITLE || github.event.repository.name }}
         run: |
           gh release create "${GITHUB_REF_NAME}" \
             --repo "${GITHUB_REPOSITORY}" \
             --verify-tag \
-            --title "${{ vars.RELEASE_TITLE || github.event.repository.name }} ${GITHUB_REF_NAME#v}" \
+            --title "${RELEASE_TITLE} ${GITHUB_REF_NAME#v}" \
             --notes-file release-notes.md
 
   # Zenodo needs no job: its GitHub integration is a repository webhook and archives the release.
