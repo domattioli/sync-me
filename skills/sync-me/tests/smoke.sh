@@ -121,7 +121,8 @@ done
 rm -rf "$LINT_DIR"
 
 # --- notes location config ---
-SANDBOX="$(mktemp -d "${TMPDIR:-/tmp}/sync-me-notes.XXXXXX")"
+SANDBOX="$(mktemp -d "${TMPDIR:-/tmp}/sync-me-notes.XXXXXX")" || SANDBOX=""
+[ -n "$SANDBOX" ] && [ -d "$SANDBOX" ] || { echo "ERROR: mktemp -d failed; refusing to continue (#575)" >&2; exit 1; }
 mkdir -p "$SANDBOX/myrepo"
 export SYNC_ME_REPO="$SANDBOX/myrepo" SYNC_ME_CONFIG="$SANDBOX/user-config"
 
@@ -277,7 +278,8 @@ unset SYNC_ME_REPO SYNC_ME_CONFIG
 
 # --- decide Stop hook (synthetic transcripts) ---
 HOOK="${HERE}/../scripts/decide_stop_hook.sh"
-HSB="$(mktemp -d "${TMPDIR:-/tmp}/sync-me-hook.XXXXXX")"
+HSB="$(mktemp -d "${TMPDIR:-/tmp}/sync-me-hook.XXXXXX")" || HSB=""
+[ -n "$HSB" ] && [ -d "$HSB" ] || { echo "ERROR: mktemp -d failed; refusing to continue (#575)" >&2; exit 1; }
 mkdir -p "$HSB/repo"
 unset AGENTS_INC_WORKER SYNC_ME_DECIDE_HOOK
 export SYNC_ME_REPO="$HSB/repo" SYNC_ME_CONFIG="$HSB/user-config"
