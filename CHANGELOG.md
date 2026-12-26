@@ -18,6 +18,7 @@ Skill version 3.2.2.
 - Stricter: `validate_runbook.sh` now rejects a runbook without a title, a file with several JSON documents, an `id` that is not an integer, and an `order_critical` or `order_note` of the wrong type. An empty file now exits 2, not 1.
 - Fixed: `notes_path.sh` reads a config with Windows line endings or trailing whitespace. A failed write keeps the other config lines.
 - Stricter: `notes_path.sh` now refuses a `notes_root` in the config that is neither `local` nor an absolute path, such as `notes` or `~/notes`. It also refuses extra arguments after `--root`, and a central path that ends in whitespace or contains a line break.
+- Walk mode text matches the limits of `AskUserQuestion`: at most 3 failure options, and a retry is named in the question text, not in the 12-character header.
 - Fixed: the README commands for the notes location and the decide hook now work from your own repo.
 
 ## [1.0.0] - 2026-10-18

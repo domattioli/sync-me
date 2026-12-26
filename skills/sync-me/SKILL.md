@@ -102,9 +102,9 @@ Pre-filled failure options make most debugging a single click, and per-step veri
 ### Walk protocol
 
 1. **Step map, once.** One line per step, titles only, order-critical steps flagged. Example: "5 steps: verify build, create Access app, generate secret locally, point DNS, verify end-to-end."
-2. **Render exactly one step** with `AskUserQuestion`: exact navigation path, exact values, exact command. Options: the success outcome (phrased as a concrete observable), each plausible failure labelled the way the user would describe it, and "Other" for pasted error text. Header: `Step N of M`. Worked example: `tests/fixtures/valid_runbook.json`.
+2. **Render exactly one step** with `AskUserQuestion`: exact navigation path, exact values, exact command. Options: the success outcome (phrased as a concrete observable), and at most 3 plausible failures, labelled the way the user would describe them. The tool adds "Other" by itself, for pasted error text. Header: `Step N of M`. Worked example: `tests/fixtures/valid_runbook.json`.
 3. **Verify before advancing.** The success option asserts a checkable observable ("newest deployment shows Success and SHA <sha>", "curl -I returns 302"). Never advance on a guess.
-4. **Diagnose and retry the same step.** Read the error, name the likely cause, give a corrected instruction, and re-render with header `Step N of M (retry)`. After the same failure twice, stop guessing: ask for a screenshot or the exact dashboard text, or suggest a check one level up (permissions, browser, propagation delay).
+4. **Diagnose and retry the same step.** Read the error, name the likely cause, give a corrected instruction, and ask again with the same header and a question text that starts with "Retry:". The header has room for 12 characters only. After the same failure twice, stop guessing: ask for a screenshot or the exact dashboard text, or suggest a check one level up (permissions, browser, propagation delay).
 5. **Order-critical steps.** Flag them in the map and in the step text, and spell out in full what breaks if done out of order.
 6. **Secret hygiene.** The agent never emits a secret, not even a realistic placeholder. Give the user a command to run in their own terminal (`openssl rand -hex 32`), name the field to paste it into, and verify that the field shows a saved value, never the value itself. Never ask the user to paste a secret into the chat.
 7. **Numbering.** If the step count changes mid-run, say so plainly.
@@ -163,7 +163,7 @@ Runbook schema: `{"title": str, "steps": [{"id": int, "title": str, "instruction
 |---|---|
 | The agent has direct access to do the task | Do it. Walk mode is for tasks the agent cannot execute. |
 | A step would need the user to paste a secret into chat | Redesign the step so it verifies a saved-state observable. |
-| `validate_runbook.sh` exits 3 | Fix the step text before using the runbook. |
+| `validate_runbook.sh` exits 3 | Fix the runbook text before using the runbook. |
 | Same failure twice after a corrected retry | Ask for a screenshot or exact text; no third blind retry. |
 
 ## Files
@@ -178,7 +178,7 @@ Runbook schema: `{"title": str, "steps": [{"id": int, "title": str, "instruction
 
 ## Version history
 
-- **v3.2.2** (2026-12-25): bundled scripts fixed. The decide hook works on jq 1.5 and 1.6 and finds the turn start in long transcripts, the runbook linter scans every field for secrets, and the notes config parser is stricter.
+- **v3.2.2** (2026-12-25): bundled scripts fixed. The decide hook works on jq 1.5 and 1.6 and finds the turn start in long transcripts, the runbook linter scans every field for secrets, and the notes config parser is stricter. Walk mode states the option and header limits of `AskUserQuestion`.
 - **v3.2.1** (2026-12-12): frontmatter description trimmed from 211 to 67 words; mode names, core triggers and legacy aliases kept.
 - **v3.2.0** (2026-11-12): decide mode added as the fourth mode, with an optional Stop hook (off by default) that runs it when a reply leaves decisions in prose.
 - **v3.1.0** (2026-10-28): operator rule: always interactive, questions only through `AskUserQuestion`, never prose.
