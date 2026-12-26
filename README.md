@@ -14,7 +14,7 @@ A Claude Code skill that runs an interactive, grill-style teaching session for a
 4. [Method](#4-method)
 5. [Benchmarks](#5-benchmarks)
 6. [Limitations](#6-limitations)
-7. [Future work](#7-future-work)
+7. [Status and roadmap](#7-status-and-roadmap)
 8. [Documentation](#8-documentation)
 9. [Contributing](#9-contributing)
 10. [Reuse](#10-reuse)
@@ -124,11 +124,13 @@ The target metric is `operator_round_trips_to_success`: turn pairs per walk step
 - The decide hook matches English phrasing with fixed patterns. It misses decisions phrased in other ways, and it can fire on a reply that only describes decisions. When it fires by mistake, the agent says so in one line and stops.
 - The decide hook reads the Claude Code transcript format. A change to that format can silence the hook; it never blocks on a transcript it cannot read.
 
-## 7. Future work
+## 7. Status and roadmap
 
-- Record round trips per walk step across live sessions.
-- Define an outcome measure for unstick and catch-up, for example recall accuracy on a later session.
-- Measure `extra_turns_to_first_decision` with the decide hook on and off.
+The current release is 1.1.0. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+- **Now:** decide mode with an optional Stop hook, and one notes setting for all git worktrees of a repo.
+- **Next:** record round trips per walk step in live sessions, and measure the decide hook on and off.
+- **Later:** an outcome measure for unstick and catch-up, such as recall accuracy in a later session.
 
 ## 8. Documentation
 

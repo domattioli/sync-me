@@ -2,9 +2,19 @@
   "title": "sync-me",
   "upload_type": "software",
   "creators": [
-    {"name": "Mattioli, Dominik"}
+    {
+      "name": "Mattioli, Dominik O.",
+      "orcid": "0000-0002-7327-6337"
+    }
   ],
   "license": "Apache-2.0",
-  "keywords": ["claude-code", "skill", "teaching", "human-in-the-loop", "retrieval-practice"],
-  "description": "<p>sync-me is a Claude Code skill that runs an interactive, grill-style teaching session for a person working with a coding agent. It maps the likely uncertainty branches, anticipates the difficulty points and checks recall per branch, in three modes: unstick, catch-up and walk.</p><h3>This release (1.0.0)</h3><p>First standalone release. Three modes, a notes location that is asked once per repo, a walk-mode runbook linter and a smoke test suite.</p><h3>Roadmap at 1.0.0</h3><p>Now: measured round trips per walk step. Next: a recorded benchmark for unstick and catch-up. Later: none planned.</p>"
+  "keywords": [
+    "claude-code",
+    "human-in-the-loop",
+    "retrieval-practice",
+    "agentic-ai skill",
+    "machine-teaching"
+  ],
+  "description": "<p><code>sync-me</code> is a skill for agentic-AI that runs an interactive session to get the operator up to speed on the session. Mimicking the popular <code>grill-me</code> skill, <code>sync-me</code> identifies the likely branches of uncertainty surrounding the session's context, anticipates likely friction points, and checks the user's recall per branch until they are caught up on the session's happenings.</p><p>There are four modes: unstick (for teaching), catch-up (similar to the native <code>/recall</code>), walk (for walking the operator stepwise through a task that the agent lacks permission to do) and decide (for answering the decisions that the agent left for the operator).</p><h3>Install</h3><p>Install the skill as a Claude Code plugin:</p><ol><li>Add the marketplace: <code>claude plugin marketplace add domattioli/sync-me</code></li><li>Install the plugin: <code>claude plugin install sync-me@sync-me</code></li><li>Start a session: say \"teach me\" (unstick), \"sync me\" (catch-up), \"walk me through\" (walk) or \"help me decide\" (decide).</li></ol><p>Manual install: copy <code>skills/sync-me/</code> into your Claude Code user skills folder (<code>skills/sync-me/</code> under <code>~/.claude</code>). Walk mode's runbook linter needs <code>jq</code>.</p><h3>This release (1.1.0)</h3><h4>Added</h4><ul><li>Decide mode: collects the decisions that wait on the user and asks them one at a time, with a recommendation and what each option costs.</li><li>An optional Stop hook, off by default, that starts decide mode when a reply leaves decisions in prose.</li></ul><h4>Changed</h4><ul><li>Git worktrees share the notes setting, the notes folder and the hook setting of the main checkout.</li><li>The runbook linter refuses a runbook without a title or with wrong field types. The notes script refuses a relative path in the config.</li></ul><h4>Fixed</h4><ul><li>The runbook linter scans the whole runbook for secrets, and reports an error if the scan cannot run.</li><li>The notes config accepts Windows line endings, and a failed write keeps the other lines.</li></ul><h3>Roadmap at 1.1.0</h3><ul><li><strong>Now:</strong> decide mode with an optional Stop hook, and one notes setting for all git worktrees of a repo.</li><li><strong>Next:</strong> record round trips per walk step in live sessions, and measure the decide hook on and off.</li><li><strong>Later:</strong> an outcome measure for unstick and catch-up, such as recall accuracy in a later session.</li></ul><blockquote><p>Cite as: DO Mattioli (2026). sync-me. Zenodo. https://doi.org/10.5281/zenodo.23459402</p></blockquote>",
+  "version": "1.1.0"
 }
