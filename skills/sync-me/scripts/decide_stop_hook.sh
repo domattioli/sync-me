@@ -10,7 +10,8 @@
 #   a line decide_hook=on in the sync-me config:
 #     1. <repo>/.sync-me/config
 #     2. ${SYNC_ME_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/sync-me/config}
-#   The first file with a decide_hook line wins. Set it with
+#   In a linked git worktree with no config of its own, <repo> is the main
+#   checkout. The first file with a decide_hook line wins. Set it with
 #   notes_path.sh --hook on|off [--user].
 #
 # Input: the Stop hook JSON on stdin (transcript_path, stop_hook_active, cwd).
@@ -31,7 +32,24 @@ PHRASE_RE='\bi\s+need\s+(?:(?:one|two|three|four|five|six|\d+|a\s+few|several|so
 # A list item that ends with a question mark. Two or more of them fire.
 QITEM_RE='^\s*(?:[-*+]\s+|\d+[.)]\s+).*\?\s*(?:\*\*|__)?\s*$'
 
+# Text that says no decision waits. It is removed before the match, so a real
+# decision on the same line still fires.
+NONE_RE='\b(?:no|zero|(?:not|never|without|(?:do|does|did|is|are)n.t)(?:\s+(?:need|have|see))?\s+any)\s+(?:(?:more|other|further|new|open|pending|remaining)\s+)*(?:decisions?|rulings?|calls?|answers?|sign-?offs?|questions?)\s+(?:for|from)\s+you\b|\b(?:nothing|none)\b[^.,;:!?]{0,60}\b(?:needs?|(?:is\s+)?waiting\s+(?:for|on))\s+(?:your\s+(?:decision|ruling|call|sign-?off|answer|input|approval|go-?ahead)|you)\b|^[^:?.,]*\b(?:decisions?|rulings?|calls?|questions?|decide|you)\b[^:?.,]{0,30}:\s*(?:\*\*|__)?\s*(?:none|nothing)(?:\s+(?:right\s+now|for\s+now|now|yet|today|at\s+the\s+moment))?\s*[.!]?\s*(?:\*\*|__)?\s*$'
+
 REASON='sync-me decide hook: your last reply leaves decisions for the user in prose, and this turn made no AskUserQuestion call. Before you stop, run the sync-me skill in decide mode. List each pending decision. If several hang on one that was never stated, ask that one first. Ask each decision through AskUserQuestion, one per call, recommended option first, with what happens next and what each option costs. If the reply holds no decision for the user, say so in one line and stop.'
+
+# main_checkout <dir>: in a linked git worktree with no config of its own, print
+# the main checkout, so that all worktrees share its setting. Else print <dir>.
+main_checkout() {
+    local dir="$1" main
+    if [[ ! -e "$dir/.sync-me/config" ]] \
+        && [[ "$(git -C "$dir" rev-parse --git-dir 2>/dev/null)" != "$(git -C "$dir" rev-parse --git-common-dir 2>/dev/null)" ]]; then
+        main="$(git -C "$dir" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
+        # A bare repo or a submodule has no .git there: keep the worktree.
+        if [[ -n "$main" && -e "$main/.git" ]]; then dir="$main"; fi
+    fi
+    printf '%s\n' "$dir"
+}
 
 config_value() {
     # Print the decide_hook value from the first config file that has one.
@@ -51,7 +69,7 @@ main() {
     [[ "${SYNC_ME_DECIDE_HOOK:-}" != "off" ]] || return 0
     command -v jq > /dev/null 2>&1 || return 0
 
-    local input active transcript cwd repo enabled text
+    local input active transcript cwd repo enabled lines text
     input="$(cat)"
     active="$(printf '%s' "$input" | jq -r '.stop_hook_active // false' 2>/dev/null)"
     [[ "$active" == "false" ]] || return 0
@@ -61,7 +79,7 @@ main() {
     else
         cwd="$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)"
         [[ -n "$cwd" && -d "$cwd" ]] || cwd="$PWD"
-        repo="${SYNC_ME_REPO:-$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$cwd")}"
+        repo="${SYNC_ME_REPO:-$(main_checkout "$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$cwd")")}"
         enabled="$(config_value "$repo" || true)"
     fi
     [[ "$enabled" == "on" ]] || return 0
@@ -69,37 +87,51 @@ main() {
     transcript="$(printf '%s' "$input" | jq -r '.transcript_path // empty' 2>/dev/null)"
     [[ -n "$transcript" && -f "$transcript" && -r "$transcript" ]] || return 0
 
-    # The last turn: assistant entries after the last user entry that carries
-    # text (tool results do not start a turn). If any of them called
-    # AskUserQuestion, print nothing. Otherwise print the closing reply: the
-    # text blocks after the turn's last tool call.
-    text="$(tail -n 400 "$transcript" 2>/dev/null | jq -R -n -r '
-        [inputs | fromjson? | select(type == "object")] as $e
-        | ([$e | to_entries[]
-            | select(.value.type == "user"
-                and ((.value.message.content | type) == "string"
-                     or ([.value.message.content[]? | select(type == "object" and .type == "text")] | length > 0)))
-            | .key] | last // -1) as $start
-        | [$e[($start + 1):][] | select(.type == "assistant") | .message.content[]? | select(type == "object")] as $b
-        | if ([$b[] | select(.type == "tool_use" and .name == "AskUserQuestion")] | length) > 0 then ""
-          else
-            ([$b | to_entries[] | select(.value.type == "tool_use") | .key] | last // -1) as $lt
-            | [$b[($lt + 1):][] | select(.type == "text") | .text] | join("\n")
-          end
-    ' 2>/dev/null)" || return 0
+    # The last turn: assistant entries after the last user entry that is a
+    # prompt. Tool results, text Claude Code injects (isMeta with no origin, such
+    # as a loaded skill), compaction summaries and subagent entries (isSidechain)
+    # are not prompts; a message from another session (isMeta with an origin) is.
+    # If the turn called AskUserQuestion, print nothing. Otherwise print the
+    # closing reply: the text blocks after the turn's last tool call or user
+    # entry. Read a short tail first, more only when the turn began before it.
+    for lines in 400 4000 +1; do
+        text="$(tail -n "$lines" "$transcript" 2>/dev/null | jq -R -n -r --arg lines "$lines" '
+            reduce (inputs | fromjson? | select(type == "object" and .isSidechain != true)) as $e
+                ({start: false, asked: false, text: []};
+                if $e.type == "user" then .text = []
+                    | if ($e.isMeta == true and $e.origin == null) or $e.isCompactSummary == true
+                          or ([$e.message.content[]? | select(type == "object" and .type == "tool_result")] | length > 0)
+                      then . else .start = true | .asked = false end
+                elif $e.type == "assistant" then
+                    reduce ($e.message.content[]? | select(type == "object")) as $b (.;
+                        if $b.type == "tool_use" then .text = [] | .asked = (.asked or $b.name == "AskUserQuestion")
+                        elif $b.type == "text" then .text += [$b.text]
+                        else . end)
+                else . end)
+            | if .asked then ""
+              elif .start or $lines == "+1" then .text | join("\n")
+              else error("the turn began before this tail") end
+        ' 2>/dev/null)" && break
+    done
     [[ -n "$text" ]] || return 0
 
     # Drop what the agent quotes rather than says: fenced code, block quotes,
     # inline code and short double-quoted spans. Then match line by line.
-    printf '%s' "$text" | jq -R -s -e --arg label "$LABEL_RE" --arg phrase "$PHRASE_RE" --arg qitem "$QITEM_RE" '
-        split("\n")
-        | reduce .[] as $l ({fence: false, out: []};
-            if ($l | test("^\\s*(```|~~~)")) then .fence = (.fence | not)
-            elif .fence or ($l | test("^\\s*>")) then .
-            else .out += [$l | gsub("`[^`]*`"; "") | gsub("\"[^\"]{0,120}\""; "") | gsub("“[^”]{0,120}”"; "")]
+    # $open is a line that opens a fence, alone or as the first line of a list
+    # item; ```x``` on one line is inline code. A fence closes on a line that
+    # holds only its own character, at least as many as opened it.
+    printf '%s' "$text" | jq -R -s -e --arg lead "$LABEL_RE" --arg phrase "$PHRASE_RE" --arg qitem "$QITEM_RE" --arg none "$NONE_RE" '
+        "^\\s*(?:(?:[-*+]|\\d+[.)])\\s+)*(?<fence>`{3,}(?=[^`]*$)|~{3,})" as $open
+        | split("\n")
+        | reduce .[] as $l ({fence: "", out: []};
+            if .fence != "" then
+                .fence as $f | if ($l | test("^\\s*" + $f + "+\\s*$")) then .fence = "" else . end
+            elif ($l | test($open)) then .fence = ($l | capture($open).fence)
+            elif ($l | test("^\\s*>")) then .
+            else .out += [$l | gsub("(`+)(?!`).*?[^`]\\1(?!`)"; "") | gsub("\"[^\"]{0,120}\""; "") | gsub("“[^”]{0,120}”"; "") | gsub($none; ""; "i")]
             end)
         | .out
-        | (map(select(test($label; "i") or test($phrase; "i"))) | length > 0)
+        | (map(select(test($lead; "i") or test($phrase; "i"))) | length > 0)
           or (map(select(test($qitem; "i"))) | length >= 2)
     ' > /dev/null 2>&1 || return 0
 
